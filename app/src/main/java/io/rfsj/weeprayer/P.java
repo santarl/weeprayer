@@ -208,23 +208,19 @@ final class P {
         return m < 1 ? "<1m" : m < 60 ? m + "m" : m / 60 + "h " + m % 60 + "m";
     }
 
-    /** Text size (sp) for a widget list line, "> Maghrib  5:42 PM" being 18 monospace characters, so it fits the width. */
-    static float lineSize(int wDp) { return Math.max(8f, Math.min(14f, Math.max(20, wDp - 16) / 10.8f)); }
+    /** Text size (sp) for a widget list row so it fits comfortably. */
+    static float lineSize(int wDp) { return Math.max(10f, Math.min(14f, Math.max(40, wDp - 24) / 11.5f)); }
 
-    /** For a widget w x h dp: {prayers shown, text lines that fit}. A list needs about 130 dp of width; narrower ones are a card. */
+    /** For a widget w x h dp: {prayers shown, text lines that fit}. */
     static int[] fit(int wDp, int hDp, boolean countdown) {
-        int lines = Math.max(1, (int) ((hDp - 16) / (lineSize(wDp) * 1.3f)));
+        int lines = Math.max(1, (int) ((hDp - 20) / (lineSize(wDp) * 1.45f)));
         return new int[]{wDp >= 130 ? count(lines, countdown) : 1, lines};
     }
 
-    /** How many prayers a widget with this many text lines shows: one up to 3 lines, then 2, 3, 4 and all 5 (a countdown takes a line). */
+    /** How many prayers a widget with this many text lines shows. */
     static int count(int lines, boolean countdown) { return lines < 4 ? 1 : Math.min(5, lines - (countdown ? 2 : 1)); }
 
-    /**
-     * What a widget shows, as {name, "HH:mm", target millis, "1" if it is the next prayer}.
-     * n < 5: the next prayer and the ones after it, rolling into tomorrow. n >= 5: all five of today, then tomorrow's
-     * Fajr once Isha has passed. Empty only if today is unknown.
-     */
+    /** What a widget shows, as {name, "HH:mm", target millis, "1" if it is the next prayer}. Empty only if today is unknown. */
     static List<String[]> upcoming(List<String> lines, long now, int n) {
         LocalDate d = Instant.ofEpochMilli(now).atZone(Z).toLocalDate();
         String[] r = row(lines, d), t = row(lines, d.plusDays(1));
