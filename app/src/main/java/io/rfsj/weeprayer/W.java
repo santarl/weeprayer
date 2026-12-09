@@ -13,13 +13,10 @@ import android.util.TypedValue;
 import android.widget.RemoteViews;
 
 import java.util.List;
-import java.util.Locale;
 
 /**
- * One free-size widget in the app's own text style. What it shows depends on its size: a card (name, time, countdown)
- * for the small ones, then the next 2, 3, 4 and finally all 5 prayers as in the app. A countdown with seconds is a
- * Chronometer that the system ticks by itself and needs about 2 cells of width; narrower ones show minutes only,
- * redrawn once a minute (see M.minute).
+ * Adaptive home-screen widget in the app's dark emerald theme.
+ * Scales smoothly from a 1x1 next-prayer card up to a full 5-prayer daily schedule.
  */
 public class W extends AppWidgetProvider {
     @Override public void onUpdate(Context c, AppWidgetManager am, int[] ids) { all(c); }
@@ -28,10 +25,8 @@ public class W extends AppWidgetProvider {
 
     @Override public void onDisabled(Context c) { M.minute(c, false); }
 
-    /** Redraws every widget and keeps the once-a-minute redraw on only while one of them needs it. */
     static void all(Context c) { M.minute(c, render(c)); }
 
-    /** Draws every widget; true if one of them shows minutes only. */
     static boolean render(Context c) {
         M.loc(c);
         AppWidgetManager am = AppWidgetManager.getInstance(c);
@@ -58,58 +53,74 @@ public class W extends AppWidgetProvider {
         v.setOnClickPendingIntent(R.id.root, PendingIntent.getActivity(c, 0, new Intent(c, M.class), PendingIntent.FLAG_IMMUTABLE));
         v.removeAllViews(R.id.rows);
         boolean cd = M.on(c, "wcd", true), secs = w >= 110;
-        float avail = Math.max(20, w - 16);
+        float avail = Math.max(20, w - 24);
         int[] fit = P.fit(w, h, cd);
         int lines = fit[1];
         List<String[]> e = P.upcoming(l, now, fit[0]);
         if (e.isEmpty()) {
-            text(v, pkg, R.layout.w_tc, "open the app to load the times", Math.max(8f, Math.min(12f, avail / 18f)));
+            text(v, pkg, R.layout.w_tc, "Open the app to load times", Math.max(8f, Math.min(12f, avail / 16f)), 0xFF94A3B8);
             return v;
         }
-        if (e.size() == 1) { // a card: name, time, countdown
+
+        if (e.size() == 1) {
             String[] x = e.get(0);
             long t = Long.parseLong(x[2]);
             boolean next = cd && x[3].equals("1");
             String time = M.fmt(c, x[1]);
             int rows = lines >= 3 ? (next ? 3 : 2) : (next ? 2 : 1);
-            float sz = Math.max(8f, Math.min(18f, Math.min(avail / 5.6f, (h - 16) / (rows * 1.3f))));
+            float sz = Math.max(9f, Math.min(18f, Math.min(avail / 5.8f, (h - 20) / (rows * 1.4f))));
             if (lines >= 3) {
-                text(v, pkg, R.layout.w_big, x[0], sz);
-                text(v, pkg, R.layout.w_tc, time, sz);
-            } else text(v, pkg, R.layout.w_big, x[0] + " " + time, sz);
+                text(v, pkg, R.layout.w_big, x[0], sz, 0xFFF1F5F9);
+                text(v, pkg, R.layout.w_tc, time, Math.max(9f, sz - 1f), 0xFF94A3B8);
+            } else {
+                text(v, pkg, R.layout.w_big, x[0] + " " + time, sz, 0xFFF1F5F9);
+            }
             if (next) {
-                if (secs) chrono(v, pkg, R.layout.w_cc, t, now, sz);
+                if (secs) chrono(v, pkg, R.layout.w_cc, t, now, Math.max(9f, sz - 1f));
                 else {
-                    text(v, pkg, R.layout.w_tc, "(" + P.leftMin(t - now) + ")", sz);
+                    text(v, pkg, R.layout.w_tc, "(" + P.leftMin(t - now) + ")", Math.max(9f, sz - 1f), 0xFF34D399);
                     minute[0] = true;
                 }
             }
             return v;
         }
-        float sz = P.lineSize(w); // a list as in the app: the next prayer is marked, its countdown right-aligned under it
+
+        float sz = P.lineSize(w);
         for (String[] x : e) {
             boolean next = x[3].equals("1");
-            text(v, pkg, R.layout.w_t, String.format(Locale.ROOT, "%s%-8s%8s", next ? "> " : "  ", x[0], M.fmt(c, x[1])), sz);
-            if (next && cd) chrono(v, pkg, R.layout.w_c, Long.parseLong(x[2]), now, sz);
+            row(v, pkg, (next ? "▸ " : "  ") + x[0], M.fmt(c, x[1]), sz,
+                    next ? 0xFF34D399 : 0xFFE2E8F0, next ? 0xFF34D399 : 0xFF94A3B8);
+            if (next && cd) chrono(v, pkg, R.layout.w_c, Long.parseLong(x[2]), now, Math.max(9f, sz - 1f));
         }
         if (M.on(c, "wl3", false) && lines >= e.size() + (cd ? 1 : 0) + 1) {
             long q = P.lastThird(l, now);
-            if (q != 0) text(v, pkg, R.layout.w_t, String.format(Locale.ROOT, "  %-8s%8s", "Last 1/3", M.fmt(c, P.hm(q))), sz);
+            if (q != 0) row(v, pkg, "  Last 1/3", M.fmt(c, P.hm(q)), sz, 0xFF2DD4BF, 0xFF2DD4BF);
         }
         return v;
     }
 
-    private static void text(RemoteViews v, String pkg, int layout, String s, float sz) {
+    private static void row(RemoteViews v, String pkg, String name, String time, float sz, int nameColor, int timeColor) {
+        RemoteViews r = new RemoteViews(pkg, R.layout.w_t);
+        r.setTextViewText(R.id.tx, name);
+        r.setTextColor(R.id.tx, nameColor);
+        r.setTextViewTextSize(R.id.tx, TypedValue.COMPLEX_UNIT_SP, sz);
+        r.setTextViewText(R.id.tm, time);
+        r.setTextColor(R.id.tm, timeColor);
+        r.setTextViewTextSize(R.id.tm, TypedValue.COMPLEX_UNIT_SP, sz);
+        v.addView(R.id.rows, r);
+    }
+
+    private static void text(RemoteViews v, String pkg, int layout, String s, float sz, int color) {
         RemoteViews r = new RemoteViews(pkg, layout);
         r.setTextViewText(R.id.tx, s);
+        r.setTextColor(R.id.tx, color);
         r.setTextViewTextSize(R.id.tx, TypedValue.COMPLEX_UNIT_SP, sz);
         v.addView(R.id.rows, r);
     }
 
-    /** "(1:12:05)", ticking down by itself in the launcher: nothing has to be re-posted every second. */
     private static void chrono(RemoteViews v, String pkg, int layout, long t, long now, float sz) {
         RemoteViews r = new RemoteViews(pkg, layout);
-        r.setChronometer(R.id.ch, SystemClock.elapsedRealtime() + (t - now), "(%s)", true);
+        r.setChronometer(R.id.ch, SystemClock.elapsedRealtime() + (t - now), "%s", true);
         r.setChronometerCountDown(R.id.ch, true);
         r.setTextViewTextSize(R.id.ch, TypedValue.COMPLEX_UNIT_SP, sz);
         v.addView(R.id.rows, r);
