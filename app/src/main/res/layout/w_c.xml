@@ -3,13 +3,14 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:gravity="end"
-    android:orientation="horizontal">
+    android:orientation="horizontal"
+    android:paddingBottom="2dp">
     <Chronometer
         android:id="@+id/ch"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:fontFamily="monospace"
         android:includeFontPadding="false"
-        android:textColor="#FFFFFFFF"
-        android:textSize="12sp"/>
+        android:textColor="#FF34D399"
+        android:textSize="11sp"/>
 </LinearLayout>
