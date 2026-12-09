@@ -4,12 +4,10 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- crescent -->
     <path
-        android:fillColor="#FF00E676"
-        android:pathData="M60,30A26,26 0 1,0 60,78A30,30 0 0,1 60,30Z"/>
-    <!-- star -->
+        android:fillColor="#FF34D399"
+        android:pathData="M61,28A26,26 0 1,0 61,80A29,29 0 0,1 61,28Z"/>
     <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M72,42a4,4 0 1,0 8,0a4,4 0 1,0 -8,0Z"/>
+        android:fillColor="#FFFBBF24"
+        android:pathData="M73,37L75.2,41.8L80,44L75.2,46.2L73,51L70.8,46.2L66,44L70.8,41.8Z"/>
 </vector>
