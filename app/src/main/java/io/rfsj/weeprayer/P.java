@@ -1,5 +1,6 @@
 package io.rfsj.weeprayer;
 
+import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -8,6 +9,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -16,7 +18,6 @@ import java.util.regex.Pattern;
 final class P {
     static final String[] N = {"Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"};
     static ZoneId Z = ZoneId.of("Asia/Dubai"); // follows the chosen location, see M.loc
-
 
     private static final Pattern LINE = Pattern.compile("\\d{4}-\\d{2}-\\d{2}(,\\d{2}:\\d{2}){5}");
 
@@ -40,15 +41,12 @@ final class P {
     private static final Pattern T = Pattern.compile("\\b(\\d{1,2}):(\\d{2})\\s?([AaPp][Mm])");
 
     /**
-     * Fallback for when the data branch is behind: read Khaleej Times' own page. Markup-agnostic: strip tags, then
-     * for every "DD Mon" take the first six times after it (fajr, sunrise, dhuhr, asr, maghrib, isha). Returns one
-     * line per day, "yyyy-MM-dd,fajr,dhuhr,asr,maghrib,isha" (24h), or null unless every day of ym was found.
-     * (scripts/scrape.py does the same for the workflow.)
+     * Fallback for when the data branch is behind: read Khaleej Times' own page.
      */
     static List<String> parse(String html, YearMonth ym) {
         String s = html.replaceAll("(?is)<(script|style)[^>]*>.*?</\\1>", " ")
                 .replaceAll("<[^>]+>", " ").replace("&nbsp;", " ").replaceAll("\\s+", " ");
-        List<int[]> pos = new ArrayList<>(); // start, end, day, month
+        List<int[]> pos = new ArrayList<>();
         Matcher d = D.matcher(s);
         while (d.find()) pos.add(new int[]{d.start(), d.end(), Integer.parseInt(d.group(1)), MON.indexOf(d.group(2)) / 3 + 1});
         TreeMap<Integer, String> days = new TreeMap<>();
@@ -61,11 +59,11 @@ final class P {
             int n = 0;
             while (n < 6 && t.find()) {
                 int h = Integer.parseInt(t.group(1)) % 12 + (t.group(3).equalsIgnoreCase("PM") ? 12 : 0);
-                v[n++] = String.format(java.util.Locale.ROOT, "%02d:%s", h, t.group(2));
+                v[n++] = String.format(Locale.ROOT, "%02d:%s", h, t.group(2));
             }
             if (n < 6) continue;
             String[] row = {v[0], v[2], v[3], v[4], v[5]};
-            if (!java.util.Arrays.equals(row, java.util.Arrays.stream(row).sorted().toArray(String[]::new))) continue; // out of order: misread
+            if (!java.util.Arrays.equals(row, java.util.Arrays.stream(row).sorted().toArray(String[]::new))) continue;
             days.put(p[2], ym.atDay(p[2]) + "," + String.join(",", row));
         }
         return days.size() == ym.lengthOfMonth() ? new ArrayList<>(days.values()) : null;
@@ -73,6 +71,7 @@ final class P {
 
     /** The stored line of day d split into {date, fajr, dhuhr, asr, maghrib, isha}, or null. */
     static String[] row(List<String> lines, LocalDate d) {
+        if (lines == null) return null;
         String k = d.toString();
         for (String l : lines) if (l.startsWith(k)) return l.split(",");
         return null;
@@ -98,7 +97,7 @@ final class P {
 
     /** Prayer name; Dhuhr is Jumu'ah on Fridays. */
     static String name(int i, LocalDate d) {
-        return i == 1 && d.getDayOfWeek() == java.time.DayOfWeek.FRIDAY ? "Jumu'ah" : N[i];
+        return i == 1 && d.getDayOfWeek() == DayOfWeek.FRIDAY ? "Jumu'ah" : N[i];
     }
 
     static String nameAt(int i, long ms) {
@@ -114,7 +113,7 @@ final class P {
         String[] y = row(lines, d.minusDays(1)), t = row(lines, d), n = row(lines, d.plusDays(1));
         if (t == null) return 0;
         long fajr = at(d, t[1]), m, f;
-        if (now < fajr) { // after midnight: the night began yesterday
+        if (now < fajr) {
             m = at(d.minusDays(1), (y != null ? y : t)[4]);
             f = fajr;
         } else {
@@ -182,14 +181,14 @@ final class P {
         String[] r = row(lines, d), t = row(lines, d.plusDays(1));
         List<String[]> out = new ArrayList<>();
         if (r == null) return out;
-        List<String[]> seq = new ArrayList<>(); // today's five, then tomorrow's five (if stored)
+        List<String[]> seq = new ArrayList<>();
         for (int i = 0; i < 5; i++) seq.add(new String[]{name(i, d), r[i + 1], "" + at(d, r[i + 1])});
         if (t != null) for (int i = 0; i < 5; i++) seq.add(new String[]{name(i, d.plusDays(1)), t[i + 1], "" + at(d.plusDays(1), t[i + 1])});
         int nx = 5;
         for (int i = 4; i >= 0; i--) if (at(d, r[i + 1]) > now) nx = i;
         int from = n >= 5 ? 0 : nx, to = n >= 5 ? Math.min(seq.size(), nx == 5 ? 6 : 5) : Math.min(seq.size(), nx + n);
         for (int k = from; k < to; k++) out.add(new String[]{seq.get(k)[0], seq.get(k)[1], seq.get(k)[2], k == nx ? "1" : "0"});
-        if (out.isEmpty()) out.add(new String[]{seq.get(4)[0], seq.get(4)[1], seq.get(4)[2], "0"}); // after Isha on the last stored day
+        if (out.isEmpty()) out.add(new String[]{seq.get(4)[0], seq.get(4)[1], seq.get(4)[2], "0"});
         return out;
     }
 
@@ -212,8 +211,8 @@ final class P {
         for (String l : lines) {
             String[] f = l.split(",");
             LocalDate d = LocalDate.parse(f[0]);
-            best = pick(best, d.atStartOfDay(Z).toInstant().toEpochMilli() + 5000, 3, 0, 0, afterKey); // refresh widgets
-            if (third) { // the night that ends at this day's Fajr: countdown only
+            best = pick(best, d.atStartOfDay(Z).toInstant().toEpochMilli() + 5000, 3, 0, 0, afterKey);
+            if (third) {
                 long q = third(lines, d);
                 if (q != 0) {
                     best = pick(best, q - pre, 0, 5, q, afterKey);
