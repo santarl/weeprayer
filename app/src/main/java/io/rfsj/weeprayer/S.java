@@ -23,8 +23,8 @@ public class S extends Service {
                 .setContentIntent(PendingIntent.getActivity(this, 0, new Intent(this, M.class), PendingIntent.FLAG_IMMUTABLE));
         long[] s = P.state(M.lines(this), System.currentTimeMillis());
         if (s != null && s[1] >= 0) {
-            b.setContentTitle(P.nameAt((int) s[1], s[2]) + "  " + M.fmt(this, P.hm(s[2])))
-                    .setContentText("next prayer")
+            b.setContentTitle(P.nameAt((int) s[1], s[2]) + "  •  " + M.fmt(this, P.hm(s[2])))
+                    .setContentText("Next prayer")
                     .setWhen(s[2]).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true);
         } else {
             b.setContentTitle("Prayer reminders running");
