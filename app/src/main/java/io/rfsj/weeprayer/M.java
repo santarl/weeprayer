@@ -2,47 +2,54 @@ package io.rfsj.weeprayer;
 
 import android.app.Activity;
 import android.app.AlarmManager;
+import android.app.AlertDialog;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.graphics.Typeface;
+import android.graphics.drawable.Icon;
+import android.media.AudioAttributes;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.PowerManager;
-import android.provider.AlarmClock;
 import android.provider.Settings;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.TextWatcher;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.Button;
-import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.RadioButton;
-import android.widget.RadioGroup;
+import android.widget.NumberPicker;
 import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.time.YearMonth;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 
 public class M extends Activity {
     // published by the "times" workflow (see scripts/scrape.py); the repo must be public
@@ -50,29 +57,58 @@ public class M extends Activity {
     // used only when the data branch has not got this month yet
     static final String KT = "https://www.khaleejtimes.com/prayer-time-uae/dubai";
     static final String UA = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36";
+
     static final String EVT = "io.rfsj.weeprayer.EVT";
-    static final String DISMISS = "io.rfsj.weeprayer.DISMISS";
+    static final String STOP = "io.rfsj.weeprayer.STOP";
+    static final String TEST = "io.rfsj.weeprayer.TEST";
     static final String MINUTE = "io.rfsj.weeprayer.MINUTE";
-    static final int DEV = 201; // developer-only: "check the workflow"
-    static final int NOTE = 100; // the countdown / iqamah notification (one, replaced in place)
+    static final int DEV = 201;
+    static final int NOTE = 100;
+    static final int ALERT = 101;
 
-    /** One colour per prayer (Fajr, Dhuhr/Jumu'ah, Asr, Maghrib, Isha) and for the last third of the night. */
-    static final int[] COL = {0xFF7E57C2, 0xFFFFCA28, 0xFFFF9800, 0xFFEF5350, 0xFF42A5F5, 0xFF26A69A};
+    /** One accent colour per prayer (Fajr, Dhuhr/Jumu'ah, Asr, Maghrib, Isha) and Last 1/3. */
+    static final int[] COL = {0xFF818CF8, 0xFFFBBF24, 0xFFFB923C, 0xFFF87171, 0xFF38BDF8, 0xFF2DD4BF};
 
-    TextView t, st;
-    Button ov, bat, dndPerm, kaBtn;
-    View mainV, confV, leadRow, dtBox, iqRow, dndbRow, dndaRow;
+    /** Adirampattinam local iqamah offsets (minutes after azaan): Fajr 30, Dhuhr 20, Asr 20, Maghrib 7, Isha 20. */
+    static final int[] IQ_ADI = {30, 20, 20, 7, 20};
+
+    private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("EEEE, d MMM yyyy", Locale.ENGLISH);
+
+    // Main screen views
+    View mainV, confV;
     boolean inConf;
+    TextView hdrLoc, hdrDate, hdrJumuah;
+    LinearLayout heroCard, alertCard, l3Card;
+    TextView heroBadge, heroMeta, heroName, heroCountdown, heroSub, heroIqamahPill;
+    View heroProgTrack, heroProgFill;
+    TextView alertTitle, alertBody, alertAction;
+    LinearLayout[] pRows = new LinearLayout[5];
+    View[] pBars = new View[5];
+    TextView[] pNames = new TextView[5], pTags = new TextView[5], pAzaan = new TextView[5], pIqamah = new TextView[5];
+    View tomorrowDivider;
+    LinearLayout tomorrowRow;
+    TextView tomorrowTime, l3Time, l3Left, footerText;
+
+    // Reminder card on the main screen
+    View riChipsRow, azSoundRow, riSoundRow;
+    boolean setupAfterNotif, awaitingBattery;
+    TextView[] riChips = new TextView[4];
+    static final int[] RI_PRESETS = {5, 10, 15};
+    int paintedChips;
+
+    // Config screen views & dynamic rows
+    View leadRow, dndbRow, dndaRow, kaBtn;
+    TextView cfgLocBadge, dndBadge, batBadge, notifBadge, exactBadge, ovBadge, fsiBadge, testStatus;
+    EditText[] iqEdits = new EditText[5];
+    Runnable pendingAlertClick;
 
     // ---------- storage ----------
     static SharedPreferences sp(Context c) { return c.getSharedPreferences("p", 0); }
 
     static boolean on(Context c, String k, boolean def) { return sp(c).getBoolean(k, def); }
 
-    /** A number setting kept inside [lo, hi]. */
     static int val(Context c, String k, int def, int lo, int hi) { return Math.max(lo, Math.min(hi, sp(c).getInt(k, def))); }
 
-    /** How long before the azaan the countdown starts. */
     static long pre(Context c) { return val(c, "lead", 20, 1, 180) * 60000L; }
 
     /** The two locations: Dubai (times from the data branch) or Adirampattinam (the town's printed sheet, built in). */
@@ -81,12 +117,18 @@ public class M extends Activity {
     /** Sets the time zone for the chosen location. Called at every entry point. */
     static void loc(Context c) { P.Z = ZoneId.of(adi(c) ? "Asia/Kolkata" : "Asia/Dubai"); }
 
-    /** Minutes from each prayer's azaan to its iqamah (Adirampattinam: the local rule, 30 for Fajr, 20, 20, 7, 20). */
-    static final int[] IQ_ADI = {30, 20, 20, 7, 20};
-
-    static int iqDef(Context c, int i) { return adi(c) ? IQ_ADI[i] : 10; }
+    static int iqDef(Context c, int i) { return adi(c) ? IQ_ADI[Math.max(0, Math.min(4, i))] : 10; }
 
     static int iq(Context c, int i) { return val(c, "iq" + i, iqDef(c, Math.min(i, 4)), 1, 180); }
+
+    static int[] iqAll(Context c) {
+        int[] a = new int[5];
+        for (int i = 0; i < 5; i++) a[i] = iq(c, i);
+        return a;
+    }
+
+    /** Minutes of warning before iqamah, or 0 when that reminder is switched off. */
+    static int beforeIq(Context c) { return on(c, "ri", true) ? val(c, "rim", 5, 1, 60) : 0; }
 
     static int col(int idx) { return COL[Math.max(0, Math.min(5, idx))]; }
 
@@ -99,7 +141,7 @@ public class M extends Activity {
 
     static boolean fresh(Context c) { return sp(c).getString("m", "").equals(ym().toString()); }
 
-    // ---------- network ----------
+    // ---------- network & timetable refresh ----------
     static String get(String u) throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL(u).openConnection();
         c.setConnectTimeout(4000);
@@ -113,10 +155,10 @@ public class M extends Activity {
         }
     }
 
-    /** Fetch the workflow's file and store this month. Records the outcome in prefs "e" (empty = ok). */
+    /** Fetch the workflow's file for Dubai, or generate the built-in Adirampattinam sheet. */
     static void refresh(Context c) {
         loc(c);
-        if (adi(c)) { // built-in sheet: this month and next (so the day after the last one is known too)
+        if (adi(c)) {
             YearMonth y = ym();
             List<String> l = A.lines(y);
             l.addAll(A.lines(y.plusMonths(1)));
@@ -130,11 +172,11 @@ public class M extends Activity {
             l = P.load(get(URL), ym());
             if (l == null) why = "the data branch has no " + ym() + " yet";
         } catch (Exception e) { why = "data branch: " + e; }
-        if (l == null) { // the data branch is behind or unreachable: read Khaleej Times' page directly
+        if (l == null) {
             try {
                 l = P.parse(get(KT), ym());
                 if (l == null) err = why + "; Khaleej Times did not parse";
-                else note = "using Khaleej Times directly (the data branch is behind)";
+                else note = "Using Khaleej Times directly (the data branch is behind)";
             } catch (Exception e) { err = why + "; Khaleej Times: " + e; }
         }
         SharedPreferences.Editor ed = sp(c).edit().putString("e", err).putString("w", note);
@@ -146,10 +188,6 @@ public class M extends Activity {
     /** Developer mode: the name field says "Atef" (any case). */
     static boolean dev(Context c) { return "atef".equalsIgnoreCase(sp(c).getString("name", "").trim()); }
 
-    /**
-     * Developer mode only: a notification when the times could not be fetched at all, or only came from the
-     * Khaleej Times fallback, so the workflow gets checked. Cleared again by the next clean fetch.
-     */
     static void devCheck(Context c, String err, String behind) {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         if (!dev(c) || (err.isEmpty() && behind.isEmpty())) { nm.cancel(DEV); return; }
@@ -162,15 +200,20 @@ public class M extends Activity {
                 .setContentText(text)
                 .setStyle(new Notification.BigTextStyle().bigText(text))
                 .setAutoCancel(true)
-                .setContentIntent(PendingIntent.getActivity(c, 0, new Intent(c, M.class), PendingIntent.FLAG_IMMUTABLE))
+                .setContentIntent(open(c))
                 .build());
     }
 
     // ---------- scheduling: one alarm at a time, each firing sets the next ----------
     static void arm(Context c, long at, int kind, String name, long target, int idx) {
-        Intent i = new Intent(c, T.class).setAction(EVT).putExtra("k", kind).putExtra("n", name)
-                .putExtra("t", target).putExtra("p", idx).putExtra("e", at);
-        set(c, at, PendingIntent.getBroadcast(c, 0, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+        Intent i = new Intent(c, T.class).setAction(EVT)
+                .putExtra("k", kind).putExtra("n", name).putExtra("t", target).putExtra("p", idx).putExtra("e", at);
+        PendingIntent pi = PendingIntent.getBroadcast(c, 0, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        boolean rings = (kind == 1 && on(c, idx == 5 ? "l3r" : "az", idx != 5)) || (kind == 4 && beforeIq(c) > 0);
+        AlarmManager am = c.getSystemService(AlarmManager.class);
+        if (rings && (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()))
+            am.setAlarmClock(new AlarmManager.AlarmClockInfo(at, open(c)), pi);
+        else set(c, at, pi);
     }
 
     static void set(Context c, long at, PendingIntent pi) {
@@ -179,24 +222,23 @@ public class M extends Activity {
         else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
     }
 
-    /** Arms the first event after `afterKey` (an event's time*8+kind; a late alarm never loses the next one). */
     static void schedule(Context c, long afterKey) {
         loc(c);
-        if (adi(c) && !fresh(c)) refresh(c); // nothing to download: new month, new lines at once
+        if (adi(c) && !fresh(c)) refresh(c);
         long now = System.currentTimeMillis();
         boolean dnd = on(c, "dnd", false);
-        long b = dnd ? val(c, "dndb", 5, 1, 120) * 60000L : 0, a = dnd ? val(c, "dnda", 35, 1, 120) * 60000L : 0;
-        long[] e = fresh(c) ? P.next(lines(c), afterKey, pre(c), on(c, "l3r", false), b, a) : null;
-        if (e != null) arm(c, e[0], (int) e[1], e[2] == 5 ? "Last third" : P.nameAt((int) e[2], e[3]), e[3], (int) e[2]);
-        else if (fresh(c)) // month finished: refresh just after midnight on the 1st
+        long b = dnd ? val(c, "dndb", 5, 1, 120) * 60000L : 0;
+        long a = dnd ? val(c, "dnda", 35, 1, 120) * 60000L : 0;
+        long[] e = fresh(c) ? P.next(lines(c), afterKey, pre(c), on(c, "l3r", false), b, a, iqAll(c), beforeIq(c)) : null;
+        if (e != null) {
+            arm(c, e[0], (int) e[1], e[2] == 5 ? "Last third" : P.nameAt((int) e[2], e[3]), e[3], (int) e[2]);
+        } else if (fresh(c)) {
             arm(c, ym().plusMonths(1).atDay(1).atTime(0, 10).atZone(P.Z).toInstant().toEpochMilli(), 2, "", 0, 0);
-        else arm(c, now + 3600_000L, 2, "", 0, 0); // no data for this month: try again in an hour
+        } else {
+            arm(c, now + 3600_000L, 2, "", 0, 0);
+        }
     }
 
-    /**
-     * A redraw once a minute for the narrow widgets that show minutes only (wide ones tick by themselves); off when
-     * no widget needs it. A plain repeating alarm that does not wake the phone.
-     */
     static void minute(Context c, boolean on) {
         AlarmManager am = c.getSystemService(AlarmManager.class);
         PendingIntent pi = PendingIntent.getBroadcast(c, 3, new Intent(c, T.class).setAction(MINUTE),
@@ -205,18 +247,17 @@ public class M extends Activity {
         else am.cancel(pi);
     }
 
-    /** After anything changed: next alarm, Do Not Disturb safety check, widgets, keep-alive. */
     static void after(Context c, long afterKey) {
         schedule(c, afterKey);
-        dndOff(c); // does nothing unless a Do Not Disturb window has ended
+        dndOff(c);
         W.all(c);
         keep(c);
-        c.getSystemService(NotificationManager.class).deleteNotificationChannel("live"); // from an earlier version
+        c.getSystemService(NotificationManager.class).deleteNotificationChannel("live");
     }
 
     static void after(Context c) { after(c, System.currentTimeMillis() * 8 + 7); }
 
-    // ---------- keep-alive foreground notification (own channel; hide it in Android's settings) ----------
+    // ---------- keep-alive foreground notification ----------
     static void keepChannel(Context c) {
         c.getSystemService(NotificationManager.class)
                 .createNotificationChannel(new NotificationChannel("keep", "Keep-alive (hide this one)", NotificationManager.IMPORTANCE_MIN));
@@ -227,44 +268,15 @@ public class M extends Activity {
             Intent i = new Intent(c, S.class);
             if (on(c, "ka", false)) c.startForegroundService(i);
             else c.stopService(i);
-        } catch (Exception e) { sp(c).edit().putString("te", "keep-alive: " + e).apply(); }
+        } catch (Exception e) {
+            sp(c).edit().putString("te", "Keep-alive service blocked by battery settings").apply();
+        }
     }
 
-    // ---------- Clock app timer, and dismissing it when it runs out ----------
-    static void timer(Context c, String label, int secs, int slot) {
-        String err = "";
-        try {
-            c.startActivity(new Intent(AlarmClock.ACTION_SET_TIMER)
-                    .putExtra(AlarmClock.EXTRA_LENGTH, secs)
-                    .putExtra(AlarmClock.EXTRA_MESSAGE, label)
-                    .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-        } catch (Exception e) { err = "timer: " + e; }
-        sp(c).edit().putString("te", err).putLong("tl", System.currentTimeMillis()).apply();
-        // it rings when it runs out: clear it just after that instead of waiting for a tap
-        if (err.isEmpty() && on(c, "dt", true)) armDismiss(c, slot, System.currentTimeMillis() + secs * 1000L + 2500);
-    }
-
-    /** A separate alarm that clears the expired timer. */
-    static void armDismiss(Context c, int slot, long at) {
-        set(c, at, PendingIntent.getBroadcast(c, slot, new Intent(c, T.class).setAction(DISMISS),
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
-    }
-
-    /** Asks the Clock app to dismiss timers that have run out (not every Clock app supports it). */
-    static void dismissTimers(Context c) {
-        String err = "";
-        try {
-            c.startActivity(new Intent(AlarmClock.ACTION_DISMISS_TIMER).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-        } catch (Exception e) { err = "dismiss: " + e; }
-        sp(c).edit().putString("te", err).apply();
-    }
-
-    // ---------- the countdown / iqamah notification ----------
-    /** One ongoing notification, replaced in place: a chronometer to `when`, counting down or up, in the prayer's colour. */
-    static void note(Context c, String title, String text, long when, boolean down, long timeoutMs, int color) {
+    // ---------- built-in countdown notification (silent, ticks by itself) ----------
+    static void note(Context c, String title, String text, long when, long timeoutMs, int color) {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
-        nm.createNotificationChannel(new NotificationChannel("rem", "Prayer reminders", NotificationManager.IMPORTANCE_LOW));
+        nm.createNotificationChannel(new NotificationChannel("rem", "Prayer countdown", NotificationManager.IMPORTANCE_LOW));
         Notification.Builder b = new Notification.Builder(c, "rem")
                 .setSmallIcon(R.drawable.ic_stat)
                 .setContentTitle(title)
@@ -276,29 +288,100 @@ public class M extends Activity {
                 .setWhen(when)
                 .setShowWhen(true)
                 .setUsesChronometer(true)
-                .setChronometerCountDown(down)
+                .setChronometerCountDown(true)
                 .setTimeoutAfter(Math.max(1000, timeoutMs))
-                .setContentIntent(PendingIntent.getActivity(c, 0, new Intent(c, M.class), PendingIntent.FLAG_IMMUTABLE));
+                .setContentIntent(open(c));
         nm.notify(NOTE, b.build());
     }
 
     static void cancelNote(Context c) { c.getSystemService(NotificationManager.class).cancel(NOTE); }
 
-    // ---------- Do Not Disturb around the prayers ----------
-    /** Turns Do Not Disturb on (unless the user already has some mode on) until at least `until`. */
+    static PendingIntent open(Context c) {
+        return PendingIntent.getActivity(c, 0, new Intent(c, M.class), PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    // ---------- built-in reminder alarm (sound only, no vibration) ----------
+    static boolean rings(Context c, String key) { return on(c, key, on(c, "ring", true)); }
+
+    static void alert(Context c, String title, String text, int color, boolean ring, long maxRingMs) {
+        c.getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "weeprayer:alert").acquire(10000);
+        try {
+            c.startForegroundService(new Intent(c, L.class).putExtra("t", title).putExtra("x", text).putExtra("c", color)
+                    .putExtra("r", ring).putExtra("m", maxRingMs));
+        } catch (Exception e) {
+            alertNote(c, title, text, color, ring, maxRingMs);
+        }
+    }
+
+    static PendingIntent stopIntent(Context c) {
+        return PendingIntent.getBroadcast(c, 5, new Intent(c, T.class).setAction(STOP),
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    /** Backup when the sound service cannot start: a plain notification that carries its own sound (no vibration) + full-screen page. */
+    static void alertNote(Context c, String title, String text, int color, boolean ring, long maxRingMs) {
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        nm.deleteNotificationChannel("alarm");
+        nm.deleteNotificationChannel("beep");
+        String id = ring ? "alarm_nv" : "beep_nv";
+        NotificationChannel ch = new NotificationChannel(id, ring ? "Prayer alarm (sound only)" : "Prayer alert (single sound)",
+                NotificationManager.IMPORTANCE_HIGH);
+        ch.setSound(ring ? Settings.System.DEFAULT_ALARM_ALERT_URI : Settings.System.DEFAULT_NOTIFICATION_URI,
+                new AudioAttributes.Builder()
+                        .setUsage(ring ? AudioAttributes.USAGE_ALARM : AudioAttributes.USAGE_NOTIFICATION)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build());
+        ch.enableVibration(false);
+        ch.setVibrationPattern(null);
+        ch.setBypassDnd(true);
+        nm.createNotificationChannel(ch);
+
+        Intent page = new Intent(c, K.class)
+                .putExtra("t", title).putExtra("x", text).putExtra("c", color).putExtra("r", ring).putExtra("w", false)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_NO_USER_ACTION);
+        int reqCode = (int) (System.currentTimeMillis() & 0x7FFF);
+        PendingIntent full = PendingIntent.getActivity(c, reqCode, page, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent stop = stopIntent(c);
+        Notification.Builder b = new Notification.Builder(c, id)
+                .setSmallIcon(R.drawable.ic_stat)
+                .setContentTitle(title)
+                .setContentText(text)
+                .setColor(color)
+                .setCategory(ring ? Notification.CATEGORY_ALARM : Notification.CATEGORY_REMINDER)
+                .setAutoCancel(true)
+                .setDeleteIntent(stop)
+                .setTimeoutAfter(Math.max(1000, Math.min(ring ? 30_000 : 10 * 60_000, maxRingMs)))
+                .setContentIntent(full)
+                .setFullScreenIntent(full, true);
+        b.addAction(new Notification.Action.Builder((Icon) null, ring ? "Stop" : "Dismiss", stop).build());
+        Notification n = b.build();
+        if (ring) n.flags |= Notification.FLAG_INSISTENT;
+        nm.cancel(ALERT);
+        nm.notify(ALERT, n);
+        if (Settings.canDrawOverlays(c)) {
+            try { c.startActivity(page); } catch (Exception ignored) {}
+        }
+    }
+
+    static void stopAlert(Context c) {
+        c.stopService(new Intent(c, L.class));
+        c.getSystemService(NotificationManager.class).cancel(ALERT);
+        K.closeCurrent();
+    }
+
+    // ---------- Do Not Disturb ----------
     static void dndOn(Context c, long until) {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         if (!on(c, "dnd", false) || !nm.isNotificationPolicyAccessGranted()) return;
         SharedPreferences p = sp(c);
         if (!p.getBoolean("dndon", false)) {
-            if (nm.getCurrentInterruptionFilter() != NotificationManager.INTERRUPTION_FILTER_ALL) return; // their own mode: leave it
+            if (nm.getCurrentInterruptionFilter() != NotificationManager.INTERRUPTION_FILTER_ALL) return;
             p.edit().putBoolean("dndon", true).apply();
         }
         p.edit().putLong("dnduntil", Math.max(p.getLong("dnduntil", 0), until)).apply();
         nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY);
     }
 
-    /** Turns it off again, unless a later prayer's window is still running. */
     static void dndOff(Context c) {
         SharedPreferences p = sp(c);
         if (!p.getBoolean("dndon", false) || System.currentTimeMillis() < p.getLong("dnduntil", 0) - 1000) return;
@@ -313,335 +396,1263 @@ public class M extends Activity {
         return (h % 12 == 0 ? 12 : h % 12) + hm.substring(2) + (h < 12 ? " AM" : " PM");
     }
 
-    // ---------- UI ----------
+    // ---------- lifecycle ----------
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         loc(this);
-        getWindow().setStatusBarColor(0xFF000000);
-        getWindow().setNavigationBarColor(0xFF000000);
+        getWindow().setStatusBarColor(U.BG);
+        getWindow().setNavigationBarColor(U.BG);
 
-        // main screen: times centred, "config" top left
-        t = new TextView(this);
-        t.setTextColor(0xFFFFFFFF);
-        t.setTextSize(22);
-        t.setTypeface(android.graphics.Typeface.MONOSPACE);
-        st = new TextView(this);
-        st.setTextColor(0xFF666666);
-        st.setTextSize(12);
-        st.setPadding(0, 48, 0, 0);
-        LinearLayout c = new LinearLayout(this);
-        c.setOrientation(LinearLayout.VERTICAL);
-        c.addView(t);
-        c.addView(st);
-        TextView cf = new TextView(this);
-        cf.setText("config");
-        cf.setTextColor(0xFF666666);
-        cf.setPadding(48, 120, 96, 48);
-        cf.setOnClickListener(v -> { inConf = true; setContentView(confV); draw(); });
-        FrameLayout m = new FrameLayout(this);
-        m.setBackgroundColor(0xFF000000);
-        m.addView(c, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
-        m.addView(cf, new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START));
-        mainV = m;
-        confV = config();
-
+        mainV = buildMain();
+        confV = buildConfig();
         setContentView(mainV);
+
         new Thread(() -> {
             if (!fresh(this)) refresh(this);
             after(this);
             runOnUiThread(this::draw);
         }).start();
+
+        if (!on(this, "setup", false)) firstRunSetup();
     }
 
-    /** The config screen: grouped by what the options do; options that need another one grey out without it. */
-    View config() {
+    // ---------- first-run setup ----------
+    void firstRunSetup() {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
+            setupAfterNotif = true;
+            askNotif();
+        } else {
+            askBattery();
+        }
+    }
+
+    @Override public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
+        super.onRequestPermissionsResult(code, perms, results);
+        if (setupAfterNotif) {
+            setupAfterNotif = false;
+            askBattery();
+        }
+    }
+
+    void askBattery() {
+        sp(this).edit().putBoolean("setup", true).apply();
+        if (ignoring()) {
+            keepOn();
+            askAutoStart();
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Don't miss prayer reminders")
+                .setMessage("Your phone may stop reminders to save battery, especially after you clear recent apps.\n\n"
+                        + "Tap Continue, then choose Allow to remove the battery restriction for this app. "
+                        + "A small keep-alive notification will also be switched on.")
+                .setCancelable(false)
+                .setPositiveButton("Continue", (d, w) -> {
+                    keepOn();
+                    awaitingBattery = true;
+                    requestBattery();
+                })
+                .setNegativeButton("Later", null)
+                .show();
+    }
+
+    void keepOn() {
+        sp(this).edit().putBoolean("ka", true).apply();
+        keep(this);
+        confV = buildConfig();
+    }
+
+    void requestBattery() {
+        try {
+            startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName())));
+        } catch (Exception e) {
+            openAppSettings();
+        }
+    }
+
+    private static final String[][] AUTOSTART = {
+        {"xiaomi", "com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"},
+        {"redmi", "com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"},
+        {"poco", "com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"},
+        {"oppo", "com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity"},
+        {"realme", "com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity"},
+        {"vivo", "com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"},
+        {"iqoo", "com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"},
+        {"huawei", "com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"},
+        {"honor", "com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"},
+        {"oneplus", "", ""}, {"samsung", "", ""}, {"infinix", "", ""}, {"tecno", "", ""}
+    };
+
+    static String[] maker() {
+        for (String[] m : AUTOSTART) if (m[0].equalsIgnoreCase(Build.MANUFACTURER) || m[0].equalsIgnoreCase(Build.BRAND)) return m;
+        return null;
+    }
+
+    void askAutoStart() {
+        if (maker() == null) return;
+        new AlertDialog.Builder(this)
+                .setTitle("One more step for your " + Build.MANUFACTURER + " phone")
+                .setMessage("Open the settings and turn on Auto-start (or Allow background activity) for Prayer. "
+                        + "In Battery, choose Unrestricted or No restrictions.\n\n"
+                        + "So the alarm can appear on a locked screen, also allow \"Display pop-up windows while running in the background\" "
+                        + "and \"Lock screen display\" if you see them under App permissions.\n\n"
+                        + "Also lock the app in your recent apps screen if your phone offers it.")
+                .setPositiveButton("Open settings", (d, w) -> openAutoStart())
+                .setNegativeButton("Later", null)
+                .show();
+    }
+
+    void openAutoStart() {
+        String[] m = maker();
+        if (m != null && !m[1].isEmpty()) {
+            try {
+                startActivity(new Intent().setComponent(new ComponentName(m[1], m[2])));
+                return;
+            } catch (Exception ignored) {}
+        }
+        openAppSettings();
+    }
+
+    void openAppSettings() {
+        startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
+    }
+
+    final Runnable tick = new Runnable() {
+        @Override public void run() {
+            if (!inConf) draw();
+            else updatePermBadges();
+            mainV.postDelayed(this, 1000);
+        }
+    };
+
+    @Override protected void onResume() {
+        super.onResume();
+        loc(this);
+        mainV.removeCallbacks(tick);
+        mainV.post(tick);
+        if (awaitingBattery) {
+            awaitingBattery = false;
+            askAutoStart();
+        }
+    }
+
+    @Override protected void onPause() {
+        super.onPause();
+        mainV.removeCallbacks(tick);
+        if (inConf) after(this);
+    }
+
+    @Override public void onBackPressed() {
+        if (inConf) showConfig(false);
+        else super.onBackPressed();
+    }
+
+    void showConfig(boolean open) {
+        inConf = open;
+        setContentView(open ? confV : mainV);
+        if (open) {
+            gates();
+            updatePermBadges();
+        } else {
+            after(this);
+            draw();
+        }
+    }
+
+    // ---------- main screen UI ----------
+    View buildMain() {
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(U.BG);
+
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(U.dp(this, 18), U.dp(this, 14), U.dp(this, 18), U.dp(this, 24));
+
+        // 1. Top Header
+        LinearLayout hdr = new LinearLayout(this);
+        hdr.setOrientation(LinearLayout.HORIZONTAL);
+        hdr.setGravity(Gravity.CENTER_VERTICAL);
+        hdr.setLayoutParams(U.rowLp(this, 16));
+
+        LinearLayout hdrLeft = new LinearLayout(this);
+        hdrLeft.setOrientation(LinearLayout.VERTICAL);
+
+        LinearLayout locRow = new LinearLayout(this);
+        locRow.setOrientation(LinearLayout.HORIZONTAL);
+        locRow.setGravity(Gravity.CENTER_VERTICAL);
+        View dot = new View(this);
+        dot.setBackground(U.round(U.ACCENT, 0, U.dp(this, 4)));
+        LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(U.dp(this, 8), U.dp(this, 8));
+        dotLp.rightMargin = U.dp(this, 8);
+        locRow.addView(dot, dotLp);
+        hdrLoc = U.txt(this, "", 13f, U.ACCENT_TXT, true);
+        locRow.addView(hdrLoc);
+        hdrLeft.addView(locRow);
+
+        LinearLayout dateRow = new LinearLayout(this);
+        dateRow.setOrientation(LinearLayout.HORIZONTAL);
+        dateRow.setGravity(Gravity.CENTER_VERTICAL);
+        dateRow.setPadding(0, U.dp(this, 4), 0, 0);
+        hdrDate = U.txt(this, "", 19f, U.TXT, true);
+        dateRow.addView(hdrDate);
+        hdrJumuah = U.pill(this, "Jumu'ah", 0x26FBBF24, 0x66FBBF24, 0xFFFBBF24, 11f);
+        LinearLayout.LayoutParams jumLp = new LinearLayout.LayoutParams(-2, -2);
+        jumLp.leftMargin = U.dp(this, 8);
+        hdrJumuah.setVisibility(View.GONE);
+        dateRow.addView(hdrJumuah, jumLp);
+        hdrLeft.addView(dateRow);
+
+        hdr.addView(hdrLeft, new LinearLayout.LayoutParams(0, -2, 1));
+
+        ImageView gear = new ImageView(this);
+        gear.setImageResource(R.drawable.ic_settings);
+        gear.setPadding(U.dp(this, 11), U.dp(this, 11), U.dp(this, 11), U.dp(this, 11));
+        gear.setBackground(U.ripple(this, U.CARD, U.STROKE, 14));
+        gear.setContentDescription("Settings");
+        gear.setOnClickListener(v -> showConfig(true));
+        hdr.addView(gear, new LinearLayout.LayoutParams(U.dp(this, 44), U.dp(this, 44)));
+        content.addView(hdr);
+
+        // 2. Hero Card
+        heroCard = new LinearLayout(this);
+        heroCard.setOrientation(LinearLayout.VERTICAL);
+        heroCard.setPadding(U.dp(this, 20), U.dp(this, 18), U.dp(this, 20), U.dp(this, 18));
+        heroCard.setLayoutParams(U.rowLp(this, 14));
+
+        LinearLayout heroTop = new LinearLayout(this);
+        heroTop.setOrientation(LinearLayout.HORIZONTAL);
+        heroTop.setGravity(Gravity.CENTER_VERTICAL);
+        heroBadge = U.pill(this, "NEXT PRAYER", U.ACCENT_SOFT, 0, U.ACCENT_TXT, 10.5f);
+        heroBadge.setLetterSpacing(0.06f);
+        heroTop.addView(heroBadge);
+        heroTop.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+        heroMeta = U.txt(this, "", 12.5f, U.TXT_DIM, false);
+        heroTop.addView(heroMeta);
+        heroCard.addView(heroTop);
+
+        heroName = U.txt(this, "", 28f, U.TXT, true);
+        heroName.setPadding(0, U.dp(this, 10), 0, 0);
+        heroCard.addView(heroName);
+
+        LinearLayout cdRow = new LinearLayout(this);
+        cdRow.setOrientation(LinearLayout.HORIZONTAL);
+        cdRow.setGravity(Gravity.BOTTOM);
+        cdRow.setPadding(0, U.dp(this, 2), 0, U.dp(this, 10));
+        heroCountdown = U.txt(this, "00:00", 36f, U.TXT, true);
+        heroCountdown.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        cdRow.addView(heroCountdown);
+        heroSub = U.txt(this, "  until Azaan", 13f, U.TXT_DIM, false);
+        heroSub.setPadding(0, 0, 0, U.dp(this, 5));
+        cdRow.addView(heroSub);
+        heroCard.addView(cdRow);
+
+        heroIqamahPill = U.pill(this, "", U.ACCENT_SOFT, 0x5510B981, U.ACCENT_TXT, 12f);
+        LinearLayout.LayoutParams iqPillLp = new LinearLayout.LayoutParams(-2, -2);
+        iqPillLp.bottomMargin = U.dp(this, 12);
+        heroCard.addView(heroIqamahPill, iqPillLp);
+
+        FrameLayout progWrap = new FrameLayout(this);
+        heroProgTrack = new View(this);
+        heroProgTrack.setBackground(U.round(0x26FFFFFF, 0, U.dp(this, 3)));
+        progWrap.addView(heroProgTrack, new FrameLayout.LayoutParams(-1, U.dp(this, 5)));
+        heroProgFill = new View(this);
+        heroProgFill.setBackground(U.round(U.ACCENT, 0, U.dp(this, 3)));
+        progWrap.addView(heroProgFill, new FrameLayout.LayoutParams(0, U.dp(this, 5)));
+        heroCard.addView(progWrap);
+        content.addView(heroCard);
+
+        // 3. Actionable Permission / Alert Banner
+        alertCard = new LinearLayout(this);
+        alertCard.setOrientation(LinearLayout.HORIZONTAL);
+        alertCard.setGravity(Gravity.CENTER_VERTICAL);
+        alertCard.setBackground(U.ripple(this, U.WARN_BG, U.WARN_STROKE, 16));
+        alertCard.setPadding(U.dp(this, 16), U.dp(this, 12), U.dp(this, 14), U.dp(this, 12));
+        alertCard.setLayoutParams(U.rowLp(this, 14));
+        alertCard.setVisibility(View.GONE);
+        alertCard.setOnClickListener(v -> { if (pendingAlertClick != null) pendingAlertClick.run(); });
+
+        LinearLayout alertTxt = new LinearLayout(this);
+        alertTxt.setOrientation(LinearLayout.VERTICAL);
+        alertTitle = U.txt(this, "", 13.5f, U.WARN_TXT, true);
+        alertBody = U.txt(this, "", 12f, U.TXT_DIM, false);
+        alertBody.setPadding(0, U.dp(this, 2), 0, 0);
+        alertTxt.addView(alertTitle);
+        alertTxt.addView(alertBody);
+        alertCard.addView(alertTxt, new LinearLayout.LayoutParams(0, -2, 1));
+
+        alertAction = U.pill(this, "Fix", U.WARN_BG, U.WARN_STROKE, U.WARN_TXT, 11.5f);
+        LinearLayout.LayoutParams aaLp = new LinearLayout.LayoutParams(-2, -2);
+        aaLp.leftMargin = U.dp(this, 10);
+        alertCard.addView(alertAction, aaLp);
+        content.addView(alertCard);
+
+        // 4. Today's Timetable Card
+        LinearLayout schedCard = U.card(this);
+        schedCard.setPadding(U.dp(this, 8), U.dp(this, 14), U.dp(this, 8), U.dp(this, 8));
+        schedCard.setLayoutParams(U.rowLp(this, 14));
+
+        LinearLayout schedHdr = new LinearLayout(this);
+        schedHdr.setOrientation(LinearLayout.HORIZONTAL);
+        schedHdr.setPadding(U.dp(this, 10), 0, U.dp(this, 10), U.dp(this, 10));
+        TextView shL = U.txt(this, "TODAY'S TIMETABLE", 11f, U.TXT_MUTED, true);
+        shL.setLetterSpacing(0.08f);
+        TextView shR = U.txt(this, "AZAAN  •  IQAMAH", 11f, U.TXT_MUTED, true);
+        shR.setLetterSpacing(0.08f);
+        schedHdr.addView(shL, new LinearLayout.LayoutParams(0, -2, 1));
+        schedHdr.addView(shR);
+        schedCard.addView(schedHdr);
+
+        for (int i = 0; i < 5; i++) {
+            if (i > 0) schedCard.addView(U.divider(this));
+            LinearLayout r = new LinearLayout(this);
+            r.setOrientation(LinearLayout.HORIZONTAL);
+            r.setGravity(Gravity.CENTER_VERTICAL);
+            r.setPadding(U.dp(this, 10), U.dp(this, 11), U.dp(this, 12), U.dp(this, 11));
+
+            View bar = new View(this);
+            bar.setBackground(U.round(col(i), 0, U.dp(this, 3)));
+            LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(U.dp(this, 4), U.dp(this, 30));
+            bLp.rightMargin = U.dp(this, 12);
+            r.addView(bar, bLp);
+
+            LinearLayout nameWrap = new LinearLayout(this);
+            nameWrap.setOrientation(LinearLayout.HORIZONTAL);
+            nameWrap.setGravity(Gravity.CENTER_VERTICAL);
+            TextView nm = U.txt(this, P.N[i], 16f, U.TXT, false);
+            TextView tag = U.pill(this, "NEXT", U.ACCENT_SOFT, 0, U.ACCENT_TXT, 10f);
+            tag.setVisibility(View.GONE);
+            LinearLayout.LayoutParams tagLp = new LinearLayout.LayoutParams(-2, -2);
+            tagLp.leftMargin = U.dp(this, 8);
+            nameWrap.addView(nm);
+            nameWrap.addView(tag, tagLp);
+            r.addView(nameWrap, new LinearLayout.LayoutParams(0, -2, 1));
+
+            LinearLayout timesCol = new LinearLayout(this);
+            timesCol.setOrientation(LinearLayout.VERTICAL);
+            timesCol.setGravity(Gravity.END);
+            TextView az = U.txt(this, "", 16f, U.TXT, true);
+            az.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+            TextView iq = U.txt(this, "", 11.5f, U.TXT_MUTED, false);
+            iq.setPadding(0, U.dp(this, 2), 0, 0);
+            timesCol.addView(az);
+            timesCol.addView(iq);
+            r.addView(timesCol);
+
+            pRows[i] = r;
+            pBars[i] = bar;
+            pNames[i] = nm;
+            pTags[i] = tag;
+            pAzaan[i] = az;
+            pIqamah[i] = iq;
+            schedCard.addView(r);
+        }
+
+        tomorrowDivider = U.divider(this);
+        tomorrowDivider.setVisibility(View.GONE);
+        schedCard.addView(tomorrowDivider);
+        tomorrowRow = new LinearLayout(this);
+        tomorrowRow.setOrientation(LinearLayout.HORIZONTAL);
+        tomorrowRow.setGravity(Gravity.CENTER_VERTICAL);
+        tomorrowRow.setPadding(U.dp(this, 14), U.dp(this, 11), U.dp(this, 12), U.dp(this, 10));
+        tomorrowRow.setVisibility(View.GONE);
+        TextView tmLbl = U.txt(this, "Tomorrow's Fajr", 13.5f, U.ACCENT_TXT, true);
+        tomorrowTime = U.txt(this, "", 14f, U.TXT, true);
+        tomorrowTime.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        tomorrowRow.addView(tmLbl, new LinearLayout.LayoutParams(0, -2, 1));
+        tomorrowRow.addView(tomorrowTime);
+        schedCard.addView(tomorrowRow);
+        content.addView(schedCard);
+
+        // 5. Reminders Card
+        LinearLayout remCard = U.card(this);
+        remCard.setLayoutParams(U.rowLp(this, 14));
+        TextView remHdr = U.txt(this, "REMINDERS", 11f, U.TXT_MUTED, true);
+        remHdr.setLetterSpacing(0.08f);
+        remHdr.setPadding(U.dp(this, 16), U.dp(this, 14), U.dp(this, 16), 0);
+        remCard.addView(remHdr);
+        remCard.addView(switchRow("az", true, "At Azaan time", "Sounds when each azaan begins"));
+        remCard.addView(switchRow("ri", true, "Before Iqamah", "Warns you before the jama'ah starts"));
+        riChipsRow = riChipRow();
+        remCard.addView(riChipsRow);
+        content.addView(remCard);
+
+        // 6. Last Third of Night Card (optional)
+        l3Card = U.card(this);
+        l3Card.setOrientation(LinearLayout.HORIZONTAL);
+        l3Card.setGravity(Gravity.CENTER_VERTICAL);
+        l3Card.setPadding(U.dp(this, 16), U.dp(this, 14), U.dp(this, 16), U.dp(this, 14));
+        l3Card.setLayoutParams(U.rowLp(this, 14));
+        l3Card.setVisibility(View.GONE);
+
+        View l3Bar = new View(this);
+        l3Bar.setBackground(U.round(col(5), 0, U.dp(this, 3)));
+        LinearLayout.LayoutParams l3bLp = new LinearLayout.LayoutParams(U.dp(this, 4), U.dp(this, 28));
+        l3bLp.rightMargin = U.dp(this, 12);
+        l3Card.addView(l3Bar, l3bLp);
+
+        LinearLayout l3LeftCol = new LinearLayout(this);
+        l3LeftCol.setOrientation(LinearLayout.VERTICAL);
+        l3LeftCol.addView(U.txt(this, "Last 1/3 of Night", 15f, U.TXT, true));
+        l3Left = U.txt(this, "", 12f, U.TXT_DIM, false);
+        l3LeftCol.addView(l3Left);
+        l3Card.addView(l3LeftCol, new LinearLayout.LayoutParams(0, -2, 1));
+        l3Time = U.txt(this, "", 16f, col(5), true);
+        l3Time.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        l3Card.addView(l3Time);
+        content.addView(l3Card);
+
+        // 7. Subtle status footer
+        footerText = U.txt(this, "", 12f, U.TXT_MUTED, false);
+        footerText.setGravity(Gravity.CENTER);
+        footerText.setPadding(U.dp(this, 8), U.dp(this, 4), U.dp(this, 8), U.dp(this, 8));
+        footerText.setOnClickListener(v -> showConfig(true));
+        content.addView(footerText);
+
+        ScrollView sv = new ScrollView(this);
+        sv.setFillViewport(true);
+        sv.addView(content);
+        root.addView(sv, new LinearLayout.LayoutParams(-1, -1));
+
+        applyInsets(root);
+        return root;
+    }
+
+    void draw() {
+        loc(this);
+        boolean isAdi = adi(this);
+        List<String> l = lines(this);
+        long now = System.currentTimeMillis();
+        LocalDate d = Instant.ofEpochMilli(now).atZone(P.Z).toLocalDate();
+        String[] r = P.row(l, d);
+
+        hdrLoc.setText(isAdi ? "Adirampattinam  •  IST" : "Dubai  •  GST");
+        hdrDate.setText(d.format(DATE_FMT));
+        hdrJumuah.setVisibility(d.getDayOfWeek() == DayOfWeek.FRIDAY ? View.VISIBLE : View.GONE);
+
+        P.Phase ph = P.phase(l, now, iqAll(this));
+        if (r == null || ph == null) {
+            heroCard.setBackground(U.heroBg(this, U.ACCENT));
+            heroBadge.setText(fresh(this) ? "NO TIMES FOR TODAY" : "LOADING TIMES");
+            heroBadge.setTextColor(U.ACCENT_TXT);
+            heroBadge.setBackground(U.round(U.ACCENT_SOFT, 0, U.dp(this, 99)));
+            heroName.setText(isAdi ? "Adirampattinam" : "Dubai");
+            heroMeta.setText(ym().toString());
+            heroCountdown.setText("--:--");
+            heroSub.setText(fresh(this) ? "  no timetable entry" : "  fetching monthly times");
+            heroIqamahPill.setVisibility(View.GONE);
+            for (int i = 0; i < 5; i++) {
+                pRows[i].setBackground(null);
+                pRows[i].setAlpha(0.6f);
+                pNames[i].setText(P.name(i, d));
+                pTags[i].setVisibility(View.GONE);
+                pAzaan[i].setText("--:--");
+                pIqamah[i].setText("");
+            }
+            tomorrowDivider.setVisibility(View.GONE);
+            tomorrowRow.setVisibility(View.GONE);
+            l3Card.setVisibility(View.GONE);
+        } else {
+            int nx = ph.nextIdx;
+            boolean afterIshaToday = (P.at(d, r[5]) <= now);
+
+            int accent = col(ph.idx);
+            heroCard.setBackground(U.heroBg(this, accent));
+            heroBadge.setText(ph.iqamah ? "NEXT IQAMAH" : (afterIshaToday && nx >= 0) ? "TOMORROW • FAJR" : "NEXT PRAYER");
+            heroBadge.setTextColor(accent);
+            heroBadge.setBackground(U.round(U.blend(U.CARD, accent, 0.22f), 0, U.dp(this, 99)));
+
+            String azTxt = fmt(this, P.hm(ph.azaan)), iqTxt = fmt(this, P.hm(ph.iqamahAt));
+            heroName.setText(P.nameAt(ph.idx, ph.azaan) + (ph.iqamah ? " Iqamah" : ""));
+            heroMeta.setText(ph.iqamah ? "Azaan was " + azTxt : "Azaan " + azTxt);
+            if (!ph.iqamah && nx < 0) {
+                heroCountdown.setText("Done");
+                heroSub.setText("  for today");
+                heroIqamahPill.setVisibility(View.GONE);
+            } else {
+                heroCountdown.setText(P.leftClock(ph.target() - now + 999));
+                heroSub.setText(ph.iqamah ? "  until Iqamah" : "  until Azaan");
+                heroIqamahPill.setVisibility(View.VISIBLE);
+                if (ph.iqamah && nx >= 0) {
+                    heroIqamahPill.setText("Next Azaan  •  " + P.nameAt(ph.nextIdx, ph.nextAzaan) + " "
+                            + fmt(this, P.hm(ph.nextAzaan)) + "  •  in " + P.left(ph.nextAzaan - now));
+                } else if (ph.iqamah) {
+                    heroIqamahPill.setText("Iqamah at " + iqTxt);
+                } else {
+                    heroIqamahPill.setText("Iqamah at " + iqTxt);
+                }
+            }
+
+            heroProgFill.setBackground(U.round(accent, 0, U.dp(this, 3)));
+            int trackW = heroProgTrack.getWidth();
+            if (trackW > 0 && ph.target() > ph.from) {
+                float frac = Math.max(0.02f, Math.min(1f, (float) (now - ph.from) / (float) (ph.target() - ph.from)));
+                ViewGroup.LayoutParams lp = heroProgFill.getLayoutParams();
+                lp.width = Math.round(trackW * frac);
+                heroProgFill.setLayoutParams(lp);
+            } else if (trackW == 0) {
+                heroProgTrack.post(this::draw);
+            }
+
+            for (int i = 0; i < 5; i++) {
+                long pMs = P.at(d, r[i + 1]);
+                boolean isNext = !afterIshaToday && (i == nx);
+                boolean isNowWin = (now >= pMs && now < pMs + iq(this, i) * 60000L);
+                boolean passed = pMs <= now && !isNowWin;
+
+                boolean focus = ph.iqamah ? isNowWin : isNext;
+                pRows[i].setBackground(focus ? U.round(U.CARD_HI, U.blend(U.STROKE, col(i), 0.35f), U.dp(this, 14)) : null);
+                pRows[i].setAlpha(passed ? 0.48f : 1f);
+
+                pNames[i].setText(P.name(i, d));
+                pNames[i].setTextColor(U.TXT);
+                pNames[i].setTypeface(isNext || isNowWin ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+
+                if (isNowWin) {
+                    pTags[i].setVisibility(View.VISIBLE);
+                    pTags[i].setText("IQAMAH");
+                    pTags[i].setTextColor(U.ACCENT_TXT);
+                    pTags[i].setBackground(U.round(U.ACCENT_SOFT, 0, U.dp(this, 99)));
+                } else if (isNext) {
+                    pTags[i].setVisibility(View.VISIBLE);
+                    pTags[i].setText("NEXT");
+                    pTags[i].setTextColor(col(i));
+                    pTags[i].setBackground(U.round(U.blend(U.CARD, col(i), 0.20f), 0, U.dp(this, 99)));
+                } else {
+                    pTags[i].setVisibility(View.GONE);
+                }
+
+                pAzaan[i].setText(fmt(this, r[i + 1]));
+                pAzaan[i].setTextColor(isNext ? col(i) : U.TXT);
+                pIqamah[i].setText("Iqamah " + fmt(this, P.addMinutesHm(r[i + 1], iq(this, i))));
+            }
+
+            String[] tom = P.row(l, d.plusDays(1));
+            boolean showTom = afterIshaToday && tom != null;
+            tomorrowDivider.setVisibility(showTom ? View.VISIBLE : View.GONE);
+            tomorrowRow.setVisibility(showTom ? View.VISIBLE : View.GONE);
+            if (showTom) {
+                tomorrowTime.setText(fmt(this, tom[1]) + "  (" + fmt(this, P.addMinutesHm(tom[1], iq(this, 0))) + ")");
+            }
+
+            boolean showL3 = on(this, "l3", false);
+            long q = showL3 ? P.lastThird(l, now) : 0;
+            l3Card.setVisibility(showL3 && q != 0 ? View.VISIBLE : View.GONE);
+            if (showL3 && q != 0) {
+                l3Time.setText(fmt(this, P.hm(q)));
+                l3Left.setText(q > now ? "Starts in " + P.left(q - now) : "Tahajjud window active");
+            }
+        }
+
+        String preTxt = on(this, "np", true) ? "Countdown " + val(this, "lead", 20, 1, 180) + "m before Azaan" : "Countdown Off";
+        String dndTxt = on(this, "dnd", false) ? "DND " + val(this, "dndb", 5, 1, 120) + "m/" + val(this, "dnda", 35, 1, 120) + "m" : "DND Off";
+        String srcTxt = isAdi ? "Siddiq Palli Timetable" : "Khaleej Times";
+        footerText.setText(preTxt + "  •  " + dndTxt + "\n" + srcTxt + " • Tap to configure");
+
+        paintChips();
+        updateAlertBanner();
+    }
+
+    void updateAlertBanner() {
+        boolean remOn = on(this, "az", true) || on(this, "ri", true);
+        boolean needNotif = Build.VERSION.SDK_INT >= 33
+                && (remOn || on(this, "np", true) || on(this, "ti", true) || on(this, "ka", false))
+                && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED;
+        boolean needExact = Build.VERSION.SDK_INT >= 31 && !getSystemService(AlarmManager.class).canScheduleExactAlarms();
+        boolean needFsi = Build.VERSION.SDK_INT >= 34 && remOn
+                && !getSystemService(NotificationManager.class).canUseFullScreenIntent();
+        boolean needOverlay = remOn && !Settings.canDrawOverlays(this);
+        boolean needBattery = remOn && !ignoring();
+        boolean needDnd = on(this, "dnd", false) && !getSystemService(NotificationManager.class).isNotificationPolicyAccessGranted();
+        String fetchErr = sp(this).getString("e", "");
+        String fetchWarn = sp(this).getString("w", "");
+        String te = sp(this).getString("te", "");
+
+        if (needNotif) {
+            alertCard.setVisibility(View.VISIBLE);
+            alertTitle.setText("Notifications disabled");
+            alertBody.setText("Allow notifications so reminders can sound");
+            alertAction.setText("Allow");
+            pendingAlertClick = this::askNotif;
+        } else if (needExact) {
+            alertCard.setVisibility(View.VISIBLE);
+            alertTitle.setText("Exact alarms restricted");
+            alertBody.setText("Allow exact alarms so prayer reminders fire on time");
+            alertAction.setText("Allow");
+            pendingAlertClick = () -> {
+                if (Build.VERSION.SDK_INT >= 31)
+                    startActivity(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + getPackageName())));
+            };
+        } else if (needFsi) {
+            alertCard.setVisibility(View.VISIBLE);
+            alertTitle.setText("Lock-screen alarm blocked");
+            alertBody.setText("Allow full-screen notifications so the alarm screen shows on lock screen");
+            alertAction.setText("Allow");
+            pendingAlertClick = () -> {
+                if (Build.VERSION.SDK_INT >= 34)
+                    startActivity(new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:" + getPackageName())));
+            };
+        } else if (needOverlay) {
+            alertCard.setVisibility(View.VISIBLE);
+            alertTitle.setText("Alarm screen over other apps");
+            alertBody.setText("Allow 'Display over other apps' so the alarm screen shows while using other apps");
+            alertAction.setText("Allow");
+            pendingAlertClick = () -> startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())));
+        } else if (needBattery) {
+            alertCard.setVisibility(View.VISIBLE);
+            alertTitle.setText("Reminders may be missed");
+            alertBody.setText("Remove the battery restriction so alarms still come after clearing apps");
+            alertAction.setText("Fix");
+            pendingAlertClick = () -> {
+                keepOn();
+                awaitingBattery = true;
+                requestBattery();
+            };
+        } else if (needDnd) {
+            alertCard.setVisibility(View.VISIBLE);
+            alertTitle.setText("Do Not Disturb access needed");
+            alertBody.setText("Grant access to silence your phone around prayer times");
+            alertAction.setText("Allow");
+            pendingAlertClick = () -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS));
+        } else if (!fetchErr.isEmpty()) {
+            alertCard.setVisibility(View.VISIBLE);
+            alertTitle.setText("Could not fetch Dubai times");
+            alertBody.setText(fetchErr);
+            alertAction.setText("Retry");
+            pendingAlertClick = () -> new Thread(() -> { refresh(this); after(this); runOnUiThread(this::draw); }).start();
+        } else if (!fetchWarn.isEmpty()) {
+            alertCard.setVisibility(View.VISIBLE);
+            alertTitle.setText("Using fallback source");
+            alertBody.setText(fetchWarn);
+            alertAction.setText("Retry");
+            pendingAlertClick = () -> new Thread(() -> { refresh(this); after(this); runOnUiThread(this::draw); }).start();
+        } else if (!te.isEmpty()) {
+            alertCard.setVisibility(View.VISIBLE);
+            alertTitle.setText("Reminder notice");
+            alertBody.setText(te);
+            alertAction.setText("Clear");
+            pendingAlertClick = () -> { sp(this).edit().putString("te", "").apply(); updateAlertBanner(); };
+        } else {
+            alertCard.setVisibility(View.GONE);
+            pendingAlertClick = null;
+        }
+    }
+
+    // ---------- settings screen UI ----------
+    View buildConfig() {
+        LinearLayout outer = new LinearLayout(this);
+        outer.setOrientation(LinearLayout.VERTICAL);
+        outer.setBackgroundColor(U.BG);
+
+        LinearLayout topBar = new LinearLayout(this);
+        topBar.setOrientation(LinearLayout.HORIZONTAL);
+        topBar.setGravity(Gravity.CENTER_VERTICAL);
+        topBar.setBackgroundColor(U.CARD);
+        topBar.setPadding(U.dp(this, 10), U.dp(this, 10), U.dp(this, 16), U.dp(this, 10));
+
+        ImageView backBtn = new ImageView(this);
+        backBtn.setImageResource(R.drawable.ic_back);
+        backBtn.setPadding(U.dp(this, 10), U.dp(this, 10), U.dp(this, 10), U.dp(this, 10));
+        backBtn.setBackground(U.ripple(this, 0, 0, 12));
+        backBtn.setContentDescription("Back");
+        backBtn.setOnClickListener(v -> showConfig(false));
+        topBar.addView(backBtn, new LinearLayout.LayoutParams(U.dp(this, 44), U.dp(this, 44)));
+
+        TextView title = U.txt(this, "Settings", 19f, U.TXT, true);
+        title.setPadding(U.dp(this, 8), 0, 0, 0);
+        topBar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        cfgLocBadge = U.pill(this, adi(this) ? "Adirai • IST" : "Dubai • GST", U.ACCENT_SOFT, 0, U.ACCENT_TXT, 11f);
+        topBar.addView(cfgLocBadge);
+        outer.addView(topBar);
+
+        View topDiv = new View(this);
+        topDiv.setBackgroundColor(U.STROKE);
+        outer.addView(topDiv, new LinearLayout.LayoutParams(-1, Math.max(1, U.dp(this, 1))));
+
         LinearLayout f = new LinearLayout(this);
         f.setOrientation(LinearLayout.VERTICAL);
-        f.setBackgroundColor(0xFF000000);
-        f.setPadding(48, 120, 48, 96);
-        f.addView(btn("< back", v -> back()));
+        f.setPadding(U.dp(this, 16), U.dp(this, 4), U.dp(this, 16), U.dp(this, 32));
 
-        f.addView(head("You"));
-        f.addView(txt("name", "Name"));
+        // 0. Location & Profile
+        f.addView(U.sectionLabel(this, "Location & Profile"));
+        LinearLayout locCard = U.card(this);
+        locCard.addView(locationRow());
+        locCard.addView(U.divider(this));
+        locCard.addView(nameRow("name", "Name (optional)"));
+        f.addView(locCard);
 
-        f.addView(head("Location"));
-        f.addView(radios("adi", false, "Dubai (times from the data branch)", "Adirampattinam (the town's printed sheet)"));
+        // 1. Display
+        f.addView(U.sectionLabel(this, "Display"));
+        LinearLayout dispCard = U.card(this);
+        dispCard.addView(segmentedRow("h12", true, "Time format", "12-hour", "24-hour"));
+        dispCard.addView(U.divider(this));
+        dispCard.addView(switchRow("l3", false, "Show Last 1/3 of Night", "Display Tahajjud start time on the main screen"));
+        f.addView(dispCard);
 
-        f.addView(head("Display"));
-        f.addView(radios("h12", true, "24-hour time", "12-hour time"));
-        f.addView(chk("l3", false, "show the last third of the night on the main screen"));
+        // 2. Reminder sound
+        f.addView(U.sectionLabel(this, "Reminder Sound"));
+        LinearLayout sndCard = U.card(this);
+        azSoundRow = segmentedRow("azr", rings(this, "azr"), "At Azaan time", "Alarm", "Single");
+        sndCard.addView(azSoundRow);
+        sndCard.addView(U.divider(this));
+        riSoundRow = segmentedRow("rir", rings(this, "rir"), "Before Iqamah", "Alarm", "Single");
+        sndCard.addView(riSoundRow);
+        TextView sndHint = U.txt(this, "Alarm rings on the alarm volume until you tap Stop (30 seconds at most, sound only — no vibration). "
+                + "Single plays one notification sound. Turn each reminder on or off on the main screen.", 12f, U.TXT_DIM, false);
+        sndHint.setPadding(U.dp(this, 16), 0, U.dp(this, 16), U.dp(this, 13));
+        sndCard.addView(sndHint);
+        f.addView(sndCard);
 
-        f.addView(head("Countdown before the azaan"));
-        f.addView(hint("Starts this long before each azaan and runs until it. Show it as:"));
-        leadRow = num("lead", 20, "starts (min before the azaan)");
-        f.addView(leadRow);
-        f.addView(chk("tp", true, "a Clock timer"));
-        f.addView(chk("np", true, "a notification (a colour for each prayer)"));
-        f.addView(chk("l3r", false, "also count down to the last third of the night"));
+        // 3. Pre-Azaan Countdown
+        f.addView(U.sectionLabel(this, "Pre-Azaan Countdown"));
+        LinearLayout preCard = U.card(this);
+        preCard.addView(switchRow("np", true, "Countdown notification", "Live color-coded countdown in notifications"));
+        preCard.addView(U.divider(this));
+        leadRow = stepperRow("lead", 20, 1, 180, "Countdown lead time", "Minutes before each azaan");
+        preCard.addView(leadRow);
+        preCard.addView(U.divider(this));
+        preCard.addView(switchRow("l3r", false, "Last 1/3 of night reminder", "Countdown and reminder for the last third"));
+        f.addView(preCard);
 
-        f.addView(head("Iqamah (after the azaan)"));
-        f.addView(hint("Starts at the azaan. On Samsung the countdown timer just keeps counting up after it ends, so no extra timer is needed."));
-        iqRow = iqBox();
-        f.addView(iqRow);
-        f.addView(chk("ti", true, "a notification counting up from the azaan (stopwatch)"));
-        f.addView(chk("ip", false, "a second Clock timer counting down to the iqamah (for Clock apps that don't count up)"));
+        // 4. Iqamah
+        f.addView(U.sectionLabel(this, "Iqamah (After Azaan)"));
+        LinearLayout iqCard = U.card(this);
+        iqCard.addView(switchRow("ti", true, "Iqamah countdown notification", "Counts down from azaan to iqamah"));
+        iqCard.addView(U.divider(this));
+        iqCard.addView(iqBox());
+        f.addView(iqCard);
 
-        f.addView(head("Clock timers"));
-        f.addView(hint("Dismissing silences a ringing timer; the Clock may keep it counting up."));
-        dtBox = chk("dt", true, "dismiss automatically: silence it at the azaan, clear it when the iqamah time is up");
-        f.addView(dtBox);
-        ov = btn("allow display over other apps (lets the timers start)", v -> startActivity(
-                new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()))));
-        f.addView(ov);
+        // 5. Do Not Disturb
+        f.addView(U.sectionLabel(this, "Auto Do Not Disturb"));
+        LinearLayout dndCard = U.card(this);
+        dndCard.addView(switchRow("dnd", false, "Silence phone around prayers", "Automatically turns DND on and off for each prayer"));
+        dndCard.addView(U.divider(this));
+        dndbRow = stepperRow("dndb", 5, 1, 120, "Turn on before Azaan", "Minutes before azaan");
+        dndCard.addView(dndbRow);
+        dndCard.addView(U.divider(this));
+        dndaRow = stepperRow("dnda", 35, 1, 120, "Turn off after Azaan", "Minutes after azaan");
+        dndCard.addView(dndaRow);
+        dndCard.addView(U.divider(this));
+        dndBadge = U.pill(this, "", U.ACCENT_SOFT, 0, U.ACCENT_TXT, 11f);
+        dndCard.addView(permRow("Do Not Disturb access", "System permission to toggle DND", dndBadge,
+                v -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))));
+        f.addView(dndCard);
 
-        f.addView(head("Do Not Disturb"));
-        f.addView(chk("dnd", false, "turn it on around each prayer"));
-        dndbRow = num("dndb", 5, "on (min before the azaan)");
-        sub(f, dndbRow);
-        dndaRow = num("dnda", 35, "off (min after the azaan)");
-        sub(f, dndaRow);
-        dndPerm = btn("", v -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)));
-        f.addView(dndPerm);
+        // 6. Home Screen Widget
+        f.addView(U.sectionLabel(this, "Home Screen Widget"));
+        LinearLayout widCard = U.card(this);
+        widCard.addView(switchRow("wcd", true, "Show countdown on widget", "Live countdown under the next prayer"));
+        widCard.addView(U.divider(this));
+        widCard.addView(switchRow("wl3", false, "Show Last 1/3 on widget", "Appears when widget height has extra room"));
+        f.addView(widCard);
 
-        f.addView(head("Widget"));
-        f.addView(hint("Resize it: a small one shows the next prayer, bigger ones the next 2, 3, 4 and all 5. Uses the time format above."));
-        f.addView(chk("wcd", true, "show the countdown to the next prayer"));
-        f.addView(chk("wl3", false, "show the last third of the night (when there is room)"));
+        // 7. Reliability & Permissions
+        f.addView(U.sectionLabel(this, "Reliability & Background"));
+        LinearLayout relCard = U.card(this);
+        batBadge = U.pill(this, "", U.ACCENT_SOFT, 0, U.ACCENT_TXT, 11f);
+        relCard.addView(permRow("Battery optimization", "Set to Unrestricted so alarms aren't delayed", batBadge,
+                v -> startActivity(ignoring()
+                        ? new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                        : new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName())))));
 
-        f.addView(head("Keeping it running"));
-        bat = btn("", v -> startActivity(ignoring()
-                ? new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-                : new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName()))));
-        f.addView(bat);
-        f.addView(chk("ka", false, "keep-alive notification (own channel, can be hidden)"));
-        kaBtn = btn("keep-alive notification settings", v -> {
+        if (Build.VERSION.SDK_INT >= 33) {
+            relCard.addView(U.divider(this));
+            notifBadge = U.pill(this, "", U.ACCENT_SOFT, 0, U.ACCENT_TXT, 11f);
+            relCard.addView(permRow("Notifications", "Required for reminders and countdowns", notifBadge, v -> askNotif()));
+        }
+        if (Build.VERSION.SDK_INT >= 31) {
+            relCard.addView(U.divider(this));
+            exactBadge = U.pill(this, "", U.ACCENT_SOFT, 0, U.ACCENT_TXT, 11f);
+            relCard.addView(permRow("Exact alarms", "Ensures reminders fire at the exact second", exactBadge,
+                    v -> startActivity(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + getPackageName())))));
+        }
+        if (Build.VERSION.SDK_INT >= 34) {
+            relCard.addView(U.divider(this));
+            fsiBadge = U.pill(this, "", U.ACCENT_SOFT, 0, U.ACCENT_TXT, 11f);
+            relCard.addView(permRow("Full-screen alarm", "Shows the alarm screen on your lock screen", fsiBadge,
+                    v -> startActivity(new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:" + getPackageName())))));
+        }
+
+        relCard.addView(U.divider(this));
+        ovBadge = U.pill(this, "", U.ACCENT_SOFT, 0, U.ACCENT_TXT, 11f);
+        relCard.addView(permRow("Display over other apps", "Shows the alarm screen while you are in other apps", ovBadge,
+                v -> startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())))));
+
+        relCard.addView(U.divider(this));
+        relCard.addView(permRow("Auto-start / background activity", "Needed on some phones so cleared apps can still remind you", null,
+                v -> openAutoStart()));
+
+        relCard.addView(U.divider(this));
+        relCard.addView(switchRow("ka", false, "Keep-alive notification", "Low-priority service to keep Android from killing alarms"));
+        relCard.addView(U.divider(this));
+        kaBtn = permRow("Keep-alive notification settings", "Hide or customize the persistent notification channel", null, v -> {
             keepChannel(this);
             startActivity(new Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
                     .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName())
                     .putExtra(Settings.EXTRA_CHANNEL_ID, "keep"));
         });
-        sub(f, kaBtn);
+        relCard.addView(kaBtn);
+        f.addView(relCard);
 
-        f.addView(head("Tools"));
-        f.addView(btn("refresh the times now", v -> new Thread(() -> { refresh(this); after(this); runOnUiThread(this::draw); }).start()));
-        f.addView(btn("test the countdown in 10 s (then go to the home screen)", v -> {
-            long n = System.currentTimeMillis();
-            arm(this, n + 10000, 0, "Test", n + 40000, 2);
-        }));
-        f.addView(btn("test the iqamah stopwatch (1 min)", v -> {
+        // 8. Test & Tools
+        f.addView(U.sectionLabel(this, "Tools & Timetable"));
+        LinearLayout testCard = U.card(this);
+        testCard.setPadding(U.dp(this, 14), U.dp(this, 14), U.dp(this, 14), U.dp(this, 14));
+
+        TextView btnTestCd = U.actionBtn(this, "Test Reminder (sounds in 10s)", true, v -> {
             askNotif();
-            note(this, "Iqamah", "Test", System.currentTimeMillis(), false, 60000, col(2));
-        }));
+            long at = System.currentTimeMillis() + 10000;
+            note(this, "Test countdown", "Reminder sounds when this reaches zero", at, 10000, col(2));
+            PendingIntent pi = PendingIntent.getBroadcast(this, 4, new Intent(this, T.class).setAction(TEST),
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            AlarmManager am = getSystemService(AlarmManager.class);
+            if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms())
+                am.setAlarmClock(new AlarmManager.AlarmClockInfo(at, open(this)), pi);
+            else set(this, at, pi);
+            testStatus.setVisibility(View.VISIBLE);
+            testStatus.setText("Test armed. Lock your phone or open another app; it will show & sound in 10 seconds.");
+        });
+        testCard.addView(btnTestCd, U.rowLp(this, 10));
 
-        gates();
+        TextView btnRefresh = U.actionBtn(this, "Refresh times now", false, v -> {
+            testStatus.setVisibility(View.VISIBLE);
+            testStatus.setText("Refreshing prayer times...");
+            new Thread(() -> {
+                refresh(this);
+                after(this);
+                runOnUiThread(() -> {
+                    draw();
+                    String err = sp(this).getString("e", "");
+                    testStatus.setText(err.isEmpty() ? "Times refreshed for " + ym() + "." : "Fetch error: " + err);
+                });
+            }).start();
+        });
+        testCard.addView(btnRefresh);
+
+        testStatus = U.txt(this, "", 12f, U.ACCENT_TXT, false);
+        testStatus.setPadding(U.dp(this, 4), U.dp(this, 10), U.dp(this, 4), 0);
+        testStatus.setVisibility(View.GONE);
+        testCard.addView(testStatus);
+        f.addView(testCard);
+
+        LinearLayout aboutCard = U.card(this);
+        aboutCard.setPadding(U.dp(this, 16), U.dp(this, 14), U.dp(this, 16), U.dp(this, 14));
+        LinearLayout.LayoutParams abLp = new LinearLayout.LayoutParams(-1, -2);
+        abLp.topMargin = U.dp(this, 12);
+        aboutCard.addView(U.txt(this, "Timetable Sources", 14f, U.TXT, true));
+        TextView abBody = U.txt(this,
+                "• Dubai (GST): Monthly table from the data branch / Khaleej Times (default 10m iqamah).\n"
+                + "• Adirampattinam (IST): Built-in Siddiq Palli timetable (14-08-1972, 10.21°N 79.25°E; Dhuhr 12:30, Shafi'i Asr; iqamah 30/20/20/7/20m).",
+                12.5f, U.TXT_DIM, false);
+        abBody.setPadding(0, U.dp(this, 6), 0, 0);
+        abBody.setLineSpacing(0, 1.25f);
+        aboutCard.addView(abBody);
+        f.addView(aboutCard, abLp);
+
         ScrollView sv = new ScrollView(this);
-        sv.setBackgroundColor(0xFF000000);
         sv.addView(f);
-        return sv;
+        outer.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
+
+        applyInsets(outer);
+        return outer;
     }
 
-    /** Greys out (and disables) the options whose parent option is off. */
-    void gates() {
-        boolean tp = on(this, "tp", true), np = on(this, "np", true), d = on(this, "dnd", false);
-        en(leadRow, tp || np);
-        boolean ip = on(this, "ip", false);
-        en(dtBox, tp || ip);
-        en(iqRow, ip || on(this, "ti", true) || (tp && on(this, "dt", true)));
-        en(dndbRow, d);
-        en(dndaRow, d);
-        en(dndPerm, d);
-        en(kaBtn, on(this, "ka", false));
-    }
+    // ---------- config row builders ----------
+    LinearLayout locationRow() {
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(U.dp(this, 16), U.dp(this, 13), U.dp(this, 16), U.dp(this, 13));
 
-    static void en(View v, boolean on) {
-        v.setEnabled(on);
-        v.setAlpha(on ? 1f : 0.4f);
-        if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) en(((ViewGroup) v).getChildAt(i), on);
-    }
+        LinearLayout tx = new LinearLayout(this);
+        tx.setOrientation(LinearLayout.VERTICAL);
+        tx.addView(U.txt(this, "Location", 14.5f, U.TXT, false));
+        TextView sub = U.txt(this, "Dubai (online) or Adirai (built-in)", 12f, U.TXT_DIM, false);
+        sub.setPadding(0, U.dp(this, 2), U.dp(this, 8), 0);
+        tx.addView(sub);
+        r.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
 
-    boolean ignoring() { return getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName()); }
+        LinearLayout seg = new LinearLayout(this);
+        seg.setOrientation(LinearLayout.HORIZONTAL);
+        seg.setBackground(U.round(U.BG, U.STROKE, U.dp(this, 10)));
+        seg.setPadding(U.dp(this, 3), U.dp(this, 3), U.dp(this, 3), U.dp(this, 3));
 
-    void back() { inConf = false; setContentView(mainV); draw(); after(this); }
-
-    @Override public void onBackPressed() { if (inConf) back(); else super.onBackPressed(); }
-
-    Button btn(String s, View.OnClickListener l) {
-        Button x = new Button(this);
-        x.setText(s);
-        x.setAllCaps(false);
-        x.setOnClickListener(l);
-        return x;
-    }
-
-    /** A yes/no option. */
-    CheckBox chk(final String key, boolean def, String label) {
-        CheckBox b = new CheckBox(this);
-        b.setText(label);
-        b.setTextColor(0xFFFFFFFF);
-        b.setChecked(on(this, key, def));
-        b.setOnCheckedChangeListener((v, isOn) -> {
-            sp(this).edit().putBoolean(key, isOn).apply();
-            if (isOn && (key.equals("np") || key.equals("ti") || key.equals("ka"))) askNotif();
-            if (key.equals("ka")) keep(this);
-            if (key.equals("dnd") && !isOn) { sp(this).edit().putLong("dnduntil", 0).apply(); dndOff(this); }
-            gates();
-            W.all(this);
-        });
-        return b;
-    }
-
-    /** An either/or choice (stored as a boolean: true = the second one). */
-    RadioGroup radios(final String key, boolean def, String off, String onLabel) {
-        RadioGroup g = new RadioGroup(this);
-        final RadioButton a = new RadioButton(this), b = new RadioButton(this);
-        a.setText(off);
-        b.setText(onLabel);
-        for (RadioButton r : new RadioButton[]{a, b}) {
-            r.setTextColor(0xFFFFFFFF);
-            r.setId(View.generateViewId());
-            g.addView(r);
+        TextView bDub = U.txt(this, "Dubai", 12.5f, U.TXT, true);
+        TextView bAdi = U.txt(this, "Adirai", 12.5f, U.TXT_DIM, true);
+        for (TextView b : new TextView[]{bDub, bAdi}) {
+            b.setPadding(U.dp(this, 12), U.dp(this, 6), U.dp(this, 12), U.dp(this, 6));
+            seg.addView(b);
         }
-        (on(this, key, def) ? b : a).setChecked(true);
-        g.setOnCheckedChangeListener((grp, id) -> {
-            sp(this).edit().putBoolean(key, id == b.getId()).apply();
-            if (key.equals("adi")) { // another location: forget the old times, load the new ones, rebuild this screen
-                sp(this).edit().remove("m").remove("d").putString("e", "").apply();
-                loc(this);
-                new Thread(() -> {
-                    refresh(this);
-                    after(this);
-                    runOnUiThread(() -> { confV = config(); setContentView(confV); draw(); });
-                }).start();
-            }
-            W.all(this);
-        });
-        return g;
+
+        Runnable paint = () -> {
+            boolean isAdi = adi(this);
+            bDub.setBackground(!isAdi ? U.round(U.ACCENT, 0, U.dp(this, 8)) : null);
+            bDub.setTextColor(!isAdi ? 0xFF06281E : U.TXT_DIM);
+            bAdi.setBackground(isAdi ? U.round(U.ACCENT, 0, U.dp(this, 8)) : null);
+            bAdi.setTextColor(isAdi ? 0xFF06281E : U.TXT_DIM);
+        };
+        paint.run();
+
+        View.OnClickListener pick = v -> {
+            boolean wantAdi = (v == bAdi);
+            if (wantAdi == adi(this)) return;
+            sp(this).edit().putBoolean("adi", wantAdi).remove("m").remove("d").putString("e", "").putString("w", "").apply();
+            loc(this);
+            paint.run();
+            new Thread(() -> {
+                refresh(this);
+                after(this);
+                runOnUiThread(() -> {
+                    confV = buildConfig();
+                    setContentView(confV);
+                    gates();
+                    updatePermBadges();
+                    draw();
+                });
+            }).start();
+        };
+        bDub.setOnClickListener(pick);
+        bAdi.setOnClickListener(pick);
+        r.addView(seg);
+        return r;
     }
 
-    /** A text setting. */
-    EditText txt(final String key, String hint) {
+    LinearLayout nameRow(final String key, String hint) {
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(U.dp(this, 16), U.dp(this, 8), U.dp(this, 16), U.dp(this, 8));
+
         EditText e = new EditText(this);
         e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         e.setHint(hint);
-        e.setHintTextColor(0xFF666666);
-        e.setTextColor(0xFFFFFFFF);
+        e.setHintTextColor(U.TXT_MUTED);
+        e.setTextColor(U.TXT);
+        e.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
+        e.setBackground(null);
         e.setText(sp(this).getString(key, ""));
         e.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int n) {}
             @Override public void onTextChanged(CharSequence s, int a, int b, int n) {}
             @Override public void afterTextChanged(Editable s) {
                 sp(M.this).edit().putString(key, s.toString().trim()).apply();
-                if (dev(M.this)) askNotif(); // developer notifications need the permission
+                if (dev(M.this)) askNotif();
             }
         });
-        return e;
+        r.addView(e, new LinearLayout.LayoutParams(-1, -2));
+        return r;
     }
 
-    /** The iqamah minutes, one per prayer. */
-    LinearLayout iqBox() {
-        LinearLayout b = new LinearLayout(this);
-        b.setOrientation(LinearLayout.VERTICAL);
-        String[] n = {"Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"};
-        for (int i = 0; i < 5; i++) b.addView(num("iq" + i, iqDef(this, i), n[i] + ": iqamah (min after the azaan)"));
-        return b;
-    }
-
-    /** A number setting. */
-    LinearLayout num(final String key, int def, String label) {
+    LinearLayout switchRow(final String key, boolean def, String title, String subtitle) {
         LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.HORIZONTAL);
         r.setGravity(Gravity.CENTER_VERTICAL);
-        TextView lb = new TextView(this);
-        lb.setText(label);
-        lb.setTextColor(0xFFFFFFFF);
+        r.setPadding(U.dp(this, 16), U.dp(this, 13), U.dp(this, 16), U.dp(this, 13));
+
+        LinearLayout tx = new LinearLayout(this);
+        tx.setOrientation(LinearLayout.VERTICAL);
+        tx.addView(U.txt(this, title, 14.5f, U.TXT, false));
+        if (subtitle != null && !subtitle.isEmpty()) {
+            TextView sub = U.txt(this, subtitle, 12f, U.TXT_DIM, false);
+            sub.setPadding(0, U.dp(this, 2), U.dp(this, 12), 0);
+            tx.addView(sub);
+        }
+        r.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
+
+        Switch sw = new Switch(this);
+        U.styleSwitch(sw);
+        sw.setChecked(on(this, key, def));
+        sw.setOnCheckedChangeListener((v, isOn) -> {
+            sp(this).edit().putBoolean(key, isOn).apply();
+            if (isOn && (key.equals("az") || key.equals("ri") || key.equals("np") || key.equals("ti") || key.equals("ka"))) askNotif();
+            if (key.equals("ka")) keep(this);
+            if (key.equals("dnd") && !isOn) {
+                sp(this).edit().putLong("dnduntil", 0).apply();
+                dndOff(this);
+            }
+            gates();
+            if (inConf) W.all(this);
+            else { after(this); draw(); }
+        });
+        r.setOnClickListener(v -> { if (r.isEnabled()) sw.toggle(); });
+        r.addView(sw);
+        return r;
+    }
+
+    LinearLayout riChipRow() {
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        r.setPadding(U.dp(this, 12), 0, U.dp(this, 12), U.dp(this, 14));
+        for (int i = 0; i < riChips.length; i++) {
+            final int k = i;
+            TextView chip = U.txt(this, "", 12.5f, U.TXT_DIM, true);
+            chip.setGravity(Gravity.CENTER);
+            chip.setPadding(0, U.dp(this, 9), 0, U.dp(this, 9));
+            chip.setOnClickListener(v -> {
+                if (!v.isEnabled()) return;
+                if (k < RI_PRESETS.length) setBeforeIq(RI_PRESETS[k]);
+                else pickBeforeIq();
+            });
+            riChips[i] = chip;
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
+            lp.leftMargin = lp.rightMargin = U.dp(this, 4);
+            r.addView(chip, lp);
+        }
+        return r;
+    }
+
+    void paintChips() {
+        boolean enabled = on(this, "ri", true);
+        int mins = val(this, "rim", 5, 1, 60);
+        int state = enabled ? mins : -mins;
+        if (state == paintedChips) return;
+        paintedChips = state;
+        boolean preset = false;
+        for (int p : RI_PRESETS) preset |= p == mins;
+        for (int i = 0; i < riChips.length; i++) {
+            boolean custom = i == RI_PRESETS.length;
+            boolean sel = custom ? !preset : RI_PRESETS[i] == mins;
+            riChips[i].setText(custom ? (preset ? "Custom" : mins + " min") : RI_PRESETS[i] + " min");
+            riChips[i].setTextColor(sel ? 0xFF06281E : U.TXT_DIM);
+            riChips[i].setBackground(U.ripple(this, sel ? U.ACCENT : U.BG, sel ? 0 : U.STROKE, 10));
+        }
+        en(riChipsRow, enabled);
+    }
+
+    void setBeforeIq(int mins) {
+        sp(this).edit().putInt("rim", mins).apply();
+        after(this);
+        draw();
+    }
+
+    void pickBeforeIq() {
+        NumberPicker np = new NumberPicker(this);
+        np.setMinValue(1);
+        np.setMaxValue(60);
+        np.setValue(val(this, "rim", 5, 1, 60));
+        new AlertDialog.Builder(this)
+                .setTitle("Minutes before Iqamah")
+                .setMessage("If the iqamah gap is shorter than this, the reminder comes at azaan time.")
+                .setView(np)
+                .setPositiveButton("Save", (d, w) -> {
+                    np.clearFocus();
+                    setBeforeIq(np.getValue());
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    LinearLayout segmentedRow(final String key, boolean def, String label, String onLabel, String offLabel) {
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(U.dp(this, 16), U.dp(this, 13), U.dp(this, 16), U.dp(this, 13));
+        r.addView(U.txt(this, label, 14.5f, U.TXT, false), new LinearLayout.LayoutParams(0, -2, 1));
+
+        LinearLayout seg = new LinearLayout(this);
+        seg.setOrientation(LinearLayout.HORIZONTAL);
+        seg.setBackground(U.round(U.BG, U.STROKE, U.dp(this, 10)));
+        seg.setPadding(U.dp(this, 3), U.dp(this, 3), U.dp(this, 3), U.dp(this, 3));
+
+        TextView bOn = U.txt(this, onLabel, 12.5f, U.TXT, true);
+        TextView bOff = U.txt(this, offLabel, 12.5f, U.TXT_DIM, true);
+        for (TextView b : new TextView[]{bOn, bOff}) {
+            b.setPadding(U.dp(this, 12), U.dp(this, 6), U.dp(this, 12), U.dp(this, 6));
+            seg.addView(b);
+        }
+
+        Runnable paint = () -> {
+            boolean isOn = on(this, key, def);
+            bOn.setBackground(isOn ? U.round(U.ACCENT, 0, U.dp(this, 8)) : null);
+            bOn.setTextColor(isOn ? 0xFF06281E : U.TXT_DIM);
+            bOff.setBackground(!isOn ? U.round(U.ACCENT, 0, U.dp(this, 8)) : null);
+            bOff.setTextColor(!isOn ? 0xFF06281E : U.TXT_DIM);
+        };
+        paint.run();
+
+        bOn.setOnClickListener(v -> { sp(this).edit().putBoolean(key, true).apply(); paint.run(); W.all(this); });
+        bOff.setOnClickListener(v -> { sp(this).edit().putBoolean(key, false).apply(); paint.run(); W.all(this); });
+        r.addView(seg);
+        return r;
+    }
+
+    LinearLayout stepperRow(final String key, int def, int min, int max, String label, String sub) {
+        return stepperRow(key, def, min, max, label, sub, null, 0);
+    }
+
+    LinearLayout stepperRow(final String key, int def, int min, int max, String label, String sub, EditText[] holder, int holderIdx) {
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(U.dp(this, 16), U.dp(this, 11), U.dp(this, 14), U.dp(this, 11));
+
+        LinearLayout tx = new LinearLayout(this);
+        tx.setOrientation(LinearLayout.VERTICAL);
+        tx.addView(U.txt(this, label, 14.5f, U.TXT, false));
+        if (sub != null && !sub.isEmpty()) {
+            TextView s = U.txt(this, sub, 12f, U.TXT_DIM, false);
+            s.setPadding(0, U.dp(this, 2), 0, 0);
+            tx.addView(s);
+        }
+        r.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
+
+        LinearLayout pill = new LinearLayout(this);
+        pill.setOrientation(LinearLayout.HORIZONTAL);
+        pill.setGravity(Gravity.CENTER_VERTICAL);
+        pill.setBackground(U.round(U.BG, U.STROKE, U.dp(this, 12)));
+
+        TextView minus = U.txt(this, "−", 16f, U.TXT, true);
+        minus.setGravity(Gravity.CENTER);
+        minus.setBackground(U.ripple(this, 0, 0, 10));
+
         EditText e = new EditText(this);
         e.setInputType(InputType.TYPE_CLASS_NUMBER);
-        e.setEms(3);
-        e.setTextColor(0xFFFFFFFF);
-        e.setText(String.valueOf(sp(this).getInt(key, def)));
+        e.setTextColor(U.TXT);
+        e.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+        e.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        e.setGravity(Gravity.CENTER);
+        e.setBackground(null);
+        e.setPadding(U.dp(this, 4), U.dp(this, 6), U.dp(this, 4), U.dp(this, 6));
+        e.setText(String.valueOf(val(this, key, def, min, max)));
+        if (holder != null) holder[holderIdx] = e;
+
+        TextView plus = U.txt(this, "+", 16f, U.TXT, true);
+        plus.setGravity(Gravity.CENTER);
+        plus.setBackground(U.ripple(this, 0, 0, 10));
+
         e.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int n) {}
             @Override public void onTextChanged(CharSequence s, int a, int b, int n) {}
             @Override public void afterTextChanged(Editable s) {
-                try { sp(M.this).edit().putInt(key, Integer.parseInt(s.toString().trim())).apply(); }
-                catch (NumberFormatException ex) { /* empty while typing */ }
+                try {
+                    int v = Math.max(min, Math.min(max, Integer.parseInt(s.toString().trim())));
+                    sp(M.this).edit().putInt(key, v).apply();
+                } catch (NumberFormatException ignored) {}
             }
         });
-        r.addView(lb, new LinearLayout.LayoutParams(0, -2, 1));
-        r.addView(e);
+
+        minus.setOnClickListener(v -> {
+            if (!r.isEnabled()) return;
+            int cur = val(this, key, def, min, max);
+            int next = Math.max(min, cur - 1);
+            sp(this).edit().putInt(key, next).apply();
+            e.setText(String.valueOf(next));
+        });
+        plus.setOnClickListener(v -> {
+            if (!r.isEnabled()) return;
+            int cur = val(this, key, def, min, max);
+            int next = Math.min(max, cur + 1);
+            sp(this).edit().putInt(key, next).apply();
+            e.setText(String.valueOf(next));
+        });
+
+        pill.addView(minus, new LinearLayout.LayoutParams(U.dp(this, 34), U.dp(this, 34)));
+        pill.addView(e, new LinearLayout.LayoutParams(U.dp(this, 42), -2));
+        pill.addView(plus, new LinearLayout.LayoutParams(U.dp(this, 34), U.dp(this, 34)));
+        r.addView(pill);
         return r;
     }
 
-    TextView head(String s) {
-        TextView x = new TextView(this);
-        x.setText(s);
-        x.setTextColor(0xFF80CBC4);
-        x.setTextSize(16);
-        x.setPadding(0, 64, 0, 8);
-        return x;
+    LinearLayout iqBox() {
+        LinearLayout b = new LinearLayout(this);
+        b.setOrientation(LinearLayout.VERTICAL);
+        for (int i = 0; i < 5; i++) {
+            b.addView(stepperRow("iq" + i, iqDef(this, i), 1, 180, P.N[i] + " iqamah", "Minutes after azaan", iqEdits, i));
+        }
+        String resetLabel = adi(this) ? "Reset to Adirai defaults (30, 20, 20, 7, 20)" : "Reset to Dubai defaults (10 min each)";
+        TextView reset = U.txt(this, resetLabel, 12.5f, U.ACCENT_TXT, true);
+        reset.setGravity(Gravity.CENTER);
+        reset.setPadding(U.dp(this, 12), U.dp(this, 10), U.dp(this, 12), U.dp(this, 14));
+        reset.setBackground(U.ripple(this, 0, 0, 10));
+        reset.setOnClickListener(v -> {
+            if (!b.isEnabled()) return;
+            SharedPreferences.Editor ed = sp(this).edit();
+            for (int i = 0; i < 5; i++) {
+                int def = iqDef(this, i);
+                ed.putInt("iq" + i, def);
+                if (iqEdits[i] != null) iqEdits[i].setText(String.valueOf(def));
+            }
+            ed.apply();
+        });
+        b.addView(reset);
+        return b;
     }
 
-    TextView hint(String s) {
-        TextView x = new TextView(this);
-        x.setText(s);
-        x.setTextColor(0xFF888888);
-        x.setTextSize(12);
-        x.setPadding(0, 0, 0, 8);
-        return x;
+    LinearLayout permRow(String title, String sub, TextView badge, View.OnClickListener onClick) {
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(U.dp(this, 16), U.dp(this, 13), U.dp(this, 16), U.dp(this, 13));
+        r.setBackground(U.ripple(this, 0, 0, 12));
+        r.setOnClickListener(onClick);
+
+        LinearLayout tx = new LinearLayout(this);
+        tx.setOrientation(LinearLayout.VERTICAL);
+        tx.addView(U.txt(this, title, 14.5f, U.TXT, false));
+        if (sub != null && !sub.isEmpty()) {
+            TextView s = U.txt(this, sub, 12f, U.TXT_DIM, false);
+            s.setPadding(0, U.dp(this, 2), U.dp(this, 10), 0);
+            tx.addView(s);
+        }
+        r.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
+        if (badge != null) r.addView(badge);
+        return r;
     }
 
-    /** Adds an option that belongs to the one above it, indented. */
-    void sub(LinearLayout f, View v) {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.leftMargin = 64;
-        f.addView(v, lp);
+    void gates() {
+        boolean d = on(this, "dnd", false);
+        en(leadRow, on(this, "np", true) || on(this, "l3r", false));
+        en(dndbRow, d);
+        en(dndaRow, d);
+        en(kaBtn, on(this, "ka", false));
+        en(azSoundRow, on(this, "az", true));
+        en(riSoundRow, on(this, "ri", true));
     }
+
+    void updatePermBadges() {
+        boolean dndOk = getSystemService(NotificationManager.class).isNotificationPolicyAccessGranted();
+        setBadge(dndBadge, dndOk, "Allowed", "Tap to allow");
+        setBadge(batBadge, ignoring(), "Unrestricted", "Tap to fix");
+        if (notifBadge != null && Build.VERSION.SDK_INT >= 33) {
+            setBadge(notifBadge, checkSelfPermission("android.permission.POST_NOTIFICATIONS") == PackageManager.PERMISSION_GRANTED,
+                    "Allowed", "Tap to allow");
+        }
+        if (exactBadge != null && Build.VERSION.SDK_INT >= 31) {
+            setBadge(exactBadge, getSystemService(AlarmManager.class).canScheduleExactAlarms(), "Allowed", "Tap to allow");
+        }
+        if (fsiBadge != null && Build.VERSION.SDK_INT >= 34) {
+            setBadge(fsiBadge, getSystemService(NotificationManager.class).canUseFullScreenIntent(), "Allowed", "Tap to allow");
+        }
+        setBadge(ovBadge, Settings.canDrawOverlays(this), "Allowed", "Tap to allow");
+    }
+
+    void setBadge(TextView b, boolean ok, String okTxt, String warnTxt) {
+        if (b == null) return;
+        b.setText(ok ? okTxt : warnTxt);
+        b.setTextColor(ok ? U.ACCENT_TXT : U.WARN_TXT);
+        b.setBackground(U.round(ok ? U.ACCENT_SOFT : U.WARN_BG, ok ? 0 : U.WARN_STROKE, U.dp(this, 99)));
+    }
+
+    static void en(View v, boolean on) {
+        v.setEnabled(on);
+        v.setAlpha(on ? 1f : 0.38f);
+        if (v instanceof ViewGroup) {
+            for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) en(((ViewGroup) v).getChildAt(i), on);
+        }
+    }
+
+    boolean ignoring() { return getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName()); }
 
     void askNotif() {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 1);
     }
 
-    final Runnable tick = new Runnable() {
-        @Override public void run() { draw(); t.postDelayed(this, 1000); }
-    };
-
-    @Override protected void onResume() { super.onResume(); t.removeCallbacks(tick); t.post(tick); }
-
-    @Override protected void onPause() { super.onPause(); t.removeCallbacks(tick); }
-
-    String line(boolean next, String name, String hm, long target, long now) {
-        String l = String.format(java.util.Locale.ROOT, "%s%-8s%8s", next ? "> " : "  ", name, fmt(this, hm));
-        // the time left goes on its own line, right-aligned under the time
-        return l + "\n" + (next ? String.format(java.util.Locale.ROOT, "%" + l.length() + "s", "(" + P.left(target - now) + ")") + "\n" : "");
-    }
-
-    void draw() {
-        List<String> l = lines(this);
-        long now = System.currentTimeMillis();
-        LocalDate d = Instant.ofEpochMilli(now).atZone(P.Z).toLocalDate();
-        String[] r = P.row(l, d);
-        StringBuilder s = new StringBuilder();
-        if (r != null) {
-            int nx = 5;
-            for (int i = 4; i >= 0; i--) if (P.at(d, r[i + 1]) > now) nx = i;
-            for (int i = 0; i < 5; i++) s.append(line(i == nx, P.name(i, d), r[i + 1], P.at(d, r[i + 1]), now));
-            String[] n = P.row(l, d.plusDays(1));
-            if (nx == 5 && n != null) s.append(line(true, P.name(0, d.plusDays(1)), n[1], P.at(d.plusDays(1), n[1]), now));
-            long q = P.lastThird(l, now);
-            if (q != 0 && sp(this).getBoolean("l3", false)) s.append('\n').append(line(false, "Last 1/3", P.hm(q), q, now));
-        } else s.append(fresh(this) ? "no times for today" : "no data for " + ym());
-        t.setText(s.toString().replaceAll("\\s+$", ""));
-        SharedPreferences p = sp(this);
-        String e = p.getString("e", ""), te = p.getString("te", "");
-        String wn = p.getString("w", "");
-        // the Clock can only be started from the background with "display over other apps"; Android blocks it silently otherwise
-        String bl = on(this, "tp", true) && !Settings.canDrawOverlays(this) ? "Clock timer blocked: allow display over other apps in config" : "";
-        String all = ((e.isEmpty() ? "" : "fetch: " + e + "\n") + (wn.isEmpty() ? "" : wn + "\n") + (bl.isEmpty() ? "" : bl + "\n") + te).trim();
-        st.setText(all);
-        st.setVisibility(all.isEmpty() ? View.GONE : View.VISIBLE);
-        bat.setText(ignoring() ? "battery: unoptimized (tap to review)" : "set battery to unoptimized");
-        dndPerm.setText(getSystemService(NotificationManager.class).isNotificationPolicyAccessGranted()
-                ? "Do Not Disturb access: allowed (tap to review)" : "allow Do Not Disturb access");
-        ov.setVisibility(Settings.canDrawOverlays(this) ? View.GONE : View.VISIBLE);
+    void applyInsets(View root) {
+        root.setOnApplyWindowInsetsListener((v, insets) -> {
+            v.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
+                    insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
+            return insets;
+        });
     }
 }
