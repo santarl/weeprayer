@@ -12,6 +12,7 @@ public class T extends BroadcastReceiver {
         M.loc(c);
         String a = i.getAction();
         if (M.STOP.equals(a)) { M.stopAlert(c); return; }
+        if (M.DISMISS.equals(a)) { M.dismissTimers(c); return; }
         if (M.TEST.equals(a)) { M.cancelNote(c); M.alert(c, "Test reminder", "Your before-iqamah reminder sounds like this", M.col(2), M.rings(c, "rir"), 30000); return; }
         if (M.MINUTE.equals(a)) { W.render(c); return; }
         long key = 0;
