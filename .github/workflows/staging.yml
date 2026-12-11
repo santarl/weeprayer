@@ -1,0 +1,70 @@
+name: staging
+# Manual: Actions -> staging -> Run workflow, with Branch set to "staging".
+# Builds a signed side-by-side APK and publishes it as a GitHub pre-release
+# named after the commit it was built from (tag: staging-<short sha>).
+on: workflow_dispatch
+permissions:
+  contents: write
+concurrency: staging
+jobs:
+  prerelease:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Only build from the staging branch
+        run: |
+          [ "$GITHUB_REF_NAME" = "staging" ] || { echo "::error::Run this on the staging branch (got $GITHUB_REF_NAME)"; exit 1; }
+
+      - uses: actions/checkout@v4
+
+      - name: Name this build after its commit
+        id: v
+        run: |
+          SHA7=$(git rev-parse --short=7 HEAD)
+          echo "sha7=$SHA7" >> "$GITHUB_OUTPUT"
+          echo "tag=staging-$SHA7" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.9' }
+      - name: Decode keystore
+        env: { KS_B64: '${{ secrets.KEYSTORE_B64 }}' }
+        run: echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+
+      - name: Make this a side-by-side staging variant (local edit, never committed)
+        run: |
+          # own app id => installs next to the real app; run number => each staging build updates the last
+          sed -i -E "s/versionCode [0-9]+/versionCode ${{ github.run_number }}/; s/versionName '[^']*'/versionName 'staging-${{ steps.v.outputs.sha7 }}'/; s/applicationId '([^']*)'/applicationId '\1.staging'/" app/build.gradle
+          sed -i 's/android:label="Prayer"/android:label="Prayer staging"/' app/src/main/AndroidManifest.xml
+
+      - name: Build signed APK
+        env:
+          KS_PATH: ${{ runner.temp }}/release.jks
+          KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: gradle assembleRelease --no-daemon
+      - name: Verify signature
+        run: |
+          APK=app/build/outputs/apk/release/app-release.apk
+          $ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)/apksigner verify --verbose "$APK"
+          cp "$APK" "weeprayer-${{ steps.v.outputs.tag }}.apk"
+          ls -l "weeprayer-${{ steps.v.outputs.tag }}.apk"
+
+      # The tag points at the staging commit itself (no version-bump commit, nothing
+      # pushed to a branch). Re-running on the same commit just replaces the APK.
+      - name: Publish pre-release
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          TAG="${{ steps.v.outputs.tag }}"
+          APK="weeprayer-$TAG.apk"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" --clobber
+          else
+            {
+              echo "Staging build of commit [\`${{ steps.v.outputs.sha7 }}\`](${{ github.server_url }}/${{ github.repository }}/commit/$GITHUB_SHA)"
+              echo
+              git log -1 --format='%s%n%n%b'
+            } > notes.md
+            gh release create "$TAG" "$APK" --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title "Staging ${{ steps.v.outputs.sha7 }}" --notes-file notes.md
+          fi
