@@ -99,7 +99,7 @@ public class M extends Activity {
     int paintedChips;
 
     // Config screen views & dynamic rows
-    View leadRow, dndbRow, dndaRow, kaBtn;
+    View leadRow, dndbRow, dndaRow, kaBtn, dtRow, ipRow;
     TextView cfgLocBadge, dndBadge, batBadge, notifBadge, exactBadge, ovBadge, fsiBadge, testStatus;
     EditText[] iqEdits = new EditText[5];
     Runnable pendingAlertClick;
@@ -244,7 +244,7 @@ public class M extends Activity {
         Intent i = new Intent(c, T.class).setAction(EVT)
                 .putExtra("k", kind).putExtra("n", name).putExtra("t", target).putExtra("p", idx).putExtra("e", at);
         PendingIntent pi = PendingIntent.getBroadcast(c, 0, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        boolean rings = (kind == 1 && on(c, idx == 5 ? "l3r" : "az", idx != 5)) || (kind == 4 && beforeIq(c) > 0);
+        boolean rings = (kind == 1 && !clockTimer(c) && on(c, idx == 5 ? "l3r" : "az", idx != 5)) || (kind == 4 && beforeIq(c) > 0);
         AlarmManager am = c.getSystemService(AlarmManager.class);
         if (rings && (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()))
             am.setAlarmClock(new AlarmManager.AlarmClockInfo(at, open(c)), pi);
@@ -996,7 +996,7 @@ public class M extends Activity {
         boolean needExact = Build.VERSION.SDK_INT >= 31 && !getSystemService(AlarmManager.class).canScheduleExactAlarms();
         boolean needFsi = Build.VERSION.SDK_INT >= 34 && remOn
                 && !getSystemService(NotificationManager.class).canUseFullScreenIntent();
-        boolean needOverlay = remOn && !Settings.canDrawOverlays(this);
+        boolean needOverlay = (remOn || clockTimer(this)) && !Settings.canDrawOverlays(this);
         boolean needBattery = remOn && !ignoring();
         boolean needDnd = on(this, "dnd", false) && !getSystemService(NotificationManager.class).isNotificationPolicyAccessGranted();
         String fetchErr = sp(this).getString("e", "");
@@ -1137,6 +1137,23 @@ public class M extends Activity {
         sndHint.setPadding(U.dp(this, 16), 0, U.dp(this, 16), U.dp(this, 13));
         sndCard.addView(sndHint);
         f.addView(sndCard);
+
+        // 2b. Timer type: Clock app or built-in
+        f.addView(U.sectionLabel(this, "Countdown Timer"));
+        LinearLayout tmrCard = U.card(this);
+        tmrCard.addView(segmentedRow("tmr", false, "Timer type", "Clock app", "In-app"));
+        tmrCard.addView(U.divider(this));
+        dtRow = switchRow("dt", true, "Auto-dismiss Clock timer", "Silences it at the azaan, clears it after the iqamah");
+        tmrCard.addView(dtRow);
+        tmrCard.addView(U.divider(this));
+        ipRow = switchRow("ip", false, "Second timer to iqamah", "For Clock apps that don't count up after the azaan");
+        tmrCard.addView(ipRow);
+        TextView tmrHint = U.txt(this, "In-app: countdown notification, then the alarm screen at the azaan. "
+                + "Clock app: starts a timer in your phone's Clock app instead, and the in-app azaan alarm is turned off. "
+                + "Before-Iqamah reminders always use the in-app alarm.", 12f, U.TXT_DIM, false);
+        tmrHint.setPadding(U.dp(this, 16), 0, U.dp(this, 16), U.dp(this, 13));
+        tmrCard.addView(tmrHint);
+        f.addView(tmrCard);
 
         // 3. Pre-Azaan Countdown
         f.addView(U.sectionLabel(this, "Pre-Azaan Countdown"));
@@ -1414,6 +1431,13 @@ public class M extends Activity {
         return r;
     }
 
+    /** The timer type changes what gets scheduled and which rows apply. */
+    void changed(String key) {
+        if (!key.equals("tmr")) return;
+        gates();
+        if (!inConf) { after(this); draw(); }
+    }
+
     LinearLayout riChipRow() {
         LinearLayout r = new LinearLayout(this);
         r.setOrientation(LinearLayout.HORIZONTAL);
@@ -1505,8 +1529,8 @@ public class M extends Activity {
         };
         paint.run();
 
-        bOn.setOnClickListener(v -> { sp(this).edit().putBoolean(key, true).apply(); paint.run(); W.all(this); });
-        bOff.setOnClickListener(v -> { sp(this).edit().putBoolean(key, false).apply(); paint.run(); W.all(this); });
+        bOn.setOnClickListener(v -> { sp(this).edit().putBoolean(key, true).apply(); paint.run(); W.all(this); changed(key); });
+        bOff.setOnClickListener(v -> { sp(this).edit().putBoolean(key, false).apply(); paint.run(); W.all(this); changed(key); });
         r.addView(seg);
         return r;
     }
@@ -1640,7 +1664,10 @@ public class M extends Activity {
         en(dndbRow, d);
         en(dndaRow, d);
         en(kaBtn, on(this, "ka", false));
-        en(azSoundRow, on(this, "az", true));
+        boolean clock = clockTimer(this);
+        en(dtRow, clock);
+        en(ipRow, clock);
+        en(azSoundRow, on(this, "az", true) && !clock);
         en(riSoundRow, on(this, "ri", true));
     }
 
