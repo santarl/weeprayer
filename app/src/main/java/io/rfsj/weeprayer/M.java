@@ -19,6 +19,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.PowerManager;
+import android.provider.AlarmClock;
 import android.provider.Settings;
 import android.text.Editable;
 import android.text.InputType;
@@ -62,6 +63,7 @@ public class M extends Activity {
     static final String STOP = "io.rfsj.weeprayer.STOP";
     static final String TEST = "io.rfsj.weeprayer.TEST";
     static final String MINUTE = "io.rfsj.weeprayer.MINUTE";
+    static final String DISMISS = "io.rfsj.weeprayer.DISMISS";
     static final int DEV = 201;
     static final int NOTE = 100;
     static final int ALERT = 101;
@@ -202,6 +204,39 @@ public class M extends Activity {
                 .setAutoCancel(true)
                 .setContentIntent(open(c))
                 .build());
+    }
+
+    // ---------- Clock app timer, and dismissing it when it runs out ----------
+    /** True when the countdown runs as a timer in the phone's Clock app instead of the built-in alarm screen. */
+    static boolean clockTimer(Context c) { return on(c, "tmr", false); }
+
+    static void timer(Context c, String label, int secs, int slot) {
+        String err = "";
+        try {
+            c.startActivity(new Intent(AlarmClock.ACTION_SET_TIMER)
+                    .putExtra(AlarmClock.EXTRA_LENGTH, secs)
+                    .putExtra(AlarmClock.EXTRA_MESSAGE, label)
+                    .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (Exception e) { err = "timer: " + e; }
+        sp(c).edit().putString("te", err).putLong("tl", System.currentTimeMillis()).apply();
+        // it rings when it runs out: clear it just after that instead of waiting for a tap
+        if (err.isEmpty() && on(c, "dt", true)) armDismiss(c, slot, System.currentTimeMillis() + secs * 1000L + 2500);
+    }
+
+    /** A separate alarm that clears the expired timer. */
+    static void armDismiss(Context c, int slot, long at) {
+        set(c, at, PendingIntent.getBroadcast(c, slot, new Intent(c, T.class).setAction(DISMISS),
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+    }
+
+    /** Asks the Clock app to dismiss timers that have run out (not every Clock app supports it). */
+    static void dismissTimers(Context c) {
+        String err = "";
+        try {
+            c.startActivity(new Intent(AlarmClock.ACTION_DISMISS_TIMER).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (Exception e) { err = "dismiss: " + e; }
+        sp(c).edit().putString("te", err).apply();
     }
 
     // ---------- scheduling: one alarm at a time, each firing sets the next ----------
