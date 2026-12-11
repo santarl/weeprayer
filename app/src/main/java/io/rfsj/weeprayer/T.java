@@ -35,13 +35,22 @@ public class T extends BroadcastReceiver {
             long iqAt = third ? 0 : target + M.iq(c, p) * 60000L;
             if (k == 0) {
                 long left = target - now;
-                if (left >= 10000 && (third || M.on(c, "np", true)))
-                    M.note(c, n, (third ? "Starts at " : "Azaan at ") + M.fmt(c, P.hm(target)), target, left, M.col(p));
+                if (left >= 10000) {
+                    if (M.clockTimer(c)) {
+                        M.timer(c, n, (int) (left / 1000), 1);
+                        // Clock apps that keep counting up after zero: clear it once the iqamah window ends
+                        if (M.on(c, "dt", true)) M.armDismiss(c, 2, target + (third ? 10 : M.iq(c, p)) * 60000L + 2500);
+                    }
+                    if (third || M.on(c, "np", true))
+                        M.note(c, n, (third ? "Starts at " : "Azaan at ") + M.fmt(c, P.hm(target)), target, left, M.col(p));
+                }
             } else if (k == 1) {
                 if (!third && M.on(c, "ti", true) && iqAt > now)
                     M.note(c, n + " Iqamah", "Iqamah at " + M.fmt(c, P.hm(iqAt)), iqAt, iqAt - now, M.col(p));
                 else M.cancelNote(c);
-                if (fresh && (third ? M.on(c, "l3r", false) : M.on(c, "az", true)))
+                if (!third && M.clockTimer(c) && M.on(c, "ip", false) && iqAt - now >= 10000)
+                    M.timer(c, n + " Iqamah", (int) ((iqAt - now) / 1000), 2);
+                if (fresh && !M.clockTimer(c) && (third ? M.on(c, "l3r", false) : M.on(c, "az", true)))
                     M.alert(c, third ? "Last third of the night" : n + " Azaan",
                             third ? "It has started" : "Iqamah at " + M.fmt(c, P.hm(iqAt)), M.col(p),
                             M.rings(c, "azr"), third ? 30000 : iqAt - now);
