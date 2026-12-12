@@ -471,7 +471,7 @@ public class M extends Activity {
         getWindow().setStatusBarColor(U.BG);
         getWindow().setNavigationBarColor(U.BG);
 
-        mainV = buildMain();
+        mainV = U.term ? buildTerm() : buildMain();
         confV = buildConfig();
         setContentView(mainV);
 
@@ -968,8 +968,66 @@ public class M extends Activity {
         return root;
     }
 
+    // ---------- Terminal app style: the plain monospace list, "config" top left ----------
+    TextView termT, termSt;
+
+    View buildTerm() {
+        termT = new TextView(this);
+        termT.setTextColor(0xFFFFFFFF);
+        termT.setTextSize(22);
+        termT.setTypeface(Typeface.MONOSPACE);
+        termSt = new TextView(this);
+        termSt.setTextColor(0xFF666666);
+        termSt.setTextSize(12);
+        termSt.setPadding(0, 48, 0, 0);
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.addView(termT);
+        c.addView(termSt);
+        TextView cf = new TextView(this);
+        cf.setText("config");
+        cf.setTextColor(0xFF666666);
+        cf.setTextSize(16);
+        cf.setPadding(48, 120, 96, 48);
+        cf.setOnClickListener(v -> showConfig(true));
+        FrameLayout m = new FrameLayout(this);
+        m.setBackgroundColor(0xFF000000);
+        m.addView(c, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+        m.addView(cf, new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START));
+        return m;
+    }
+
+    String termLine(boolean next, String name, String hm, long target, long now) {
+        String l = String.format(Locale.ROOT, "%s%-8s%8s", next ? "> " : "  ", name, fmt(this, hm));
+        return l + "\n" + (next ? String.format(Locale.ROOT, "%" + l.length() + "s", "(" + P.left(target - now) + ")") + "\n" : "");
+    }
+
+    void drawTerm() {
+        List<String> l = lines(this);
+        long now = System.currentTimeMillis();
+        LocalDate d = Instant.ofEpochMilli(now).atZone(P.Z).toLocalDate();
+        String[] r = P.row(l, d);
+        StringBuilder b = new StringBuilder();
+        if (r != null) {
+            int nx = 5;
+            for (int i = 4; i >= 0; i--) if (P.at(d, r[i + 1]) > now) nx = i;
+            for (int i = 0; i < 5; i++) b.append(termLine(i == nx, P.name(i, d), r[i + 1], P.at(d, r[i + 1]), now));
+            String[] n = P.row(l, d.plusDays(1));
+            if (nx == 5 && n != null) b.append(termLine(true, P.name(0, d.plusDays(1)), n[1], P.at(d.plusDays(1), n[1]), now));
+            long q = P.lastThird(l, now);
+            if (q != 0 && on(this, "l3", false)) b.append('\n').append(termLine(false, "Last 1/3", P.hm(q), q, now));
+        } else b.append(fresh(this) ? "no times for today" : "no data for " + ym());
+        termT.setText(b.toString().replaceAll("\\s+$", ""));
+        SharedPreferences p = sp(this);
+        String e = p.getString("e", ""), w = p.getString("w", ""), te = p.getString("te", "");
+        String all = ((e.isEmpty() ? "" : "fetch: " + e + "\n") + (w.isEmpty() ? "" : w + "\n") + te).trim();
+        termSt.setText(all);
+        termSt.setVisibility(all.isEmpty() ? View.GONE : View.VISIBLE);
+    }
+
     void draw() {
         loc(this);
+        if (U.term) { drawTerm(); return; }
         hdrDots.setText(viewIdx() == 0 ? "● ○" : "○ ●");
         if (viewIdx() != actIdx()) { drawOther(); return; }
         paintBells(true);
