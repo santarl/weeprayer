@@ -1,7 +1,16 @@
 package io.rfsj.weeprayer;
 
 import android.app.Activity;
+import android.animation.ValueAnimator;
+import android.content.Context;
 import android.content.Intent;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
+import android.view.HapticFeedbackConstants;
+import android.view.MotionEvent;
+import android.view.View;
 import android.graphics.Typeface;
 import android.os.Bundle;
 import android.view.Gravity;
@@ -15,7 +24,8 @@ import java.lang.ref.WeakReference;
 public class K extends Activity {
     private static WeakReference<K> current;
 
-    private TextView badge, title, text, clock, stop;
+    private TextView badge, title, text, clock;
+    private Slide slide;
     private boolean autoCloseWithService;
 
     static void closeCurrent() {
@@ -26,6 +36,95 @@ public class K extends Activity {
             k.runOnUiThread(() -> {
                 if (!k.isFinishing()) k.finishAndRemoveTask();
             });
+        }
+    }
+
+    /** Drag the handle to the left end to snooze, to the right end to stop; letting go anywhere else springs it back. */
+    static class Slide extends View {
+        interface Cb { void snooze(); void stop(); }
+        Cb cb;
+        String left = "SNOOZE", right = "STOP";
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path clip = new Path();
+        private final int pad, snz = 0xFFF59E0B;
+        private float hx, r;
+        private boolean drag, armed;
+
+        Slide(Context c) {
+            super(c);
+            pad = U.dp(c, 6);
+            p.setTextSize(U.dp(c, 13));
+            p.setFakeBoldText(true);
+            p.setLetterSpacing(0.06f);
+        }
+
+        @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
+            r = h / 2f - pad;
+            hx = w / 2f;
+            clip.reset();
+            clip.addRoundRect(new RectF(0, 0, w, h), h / 2f, h / 2f, Path.Direction.CW);
+        }
+
+        private float lo() { return pad + r; }
+        private float hi() { return getWidth() - pad - r; }
+        private float frac() { return (hx - lo()) / (hi() - lo()); }
+
+        @Override protected void onDraw(Canvas c) {
+            int w = getWidth(), h = getHeight();
+            float mid = w / 2f, cy = h / 2f;
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(U.CARD_HI);
+            c.drawPath(clip, p);
+            float t = Math.min(1f, Math.abs(hx - mid) / (mid - lo()));
+            c.save();
+            c.clipPath(clip);
+            p.setColor(hx < mid ? snz : U.ACCENT);
+            p.setAlpha((int) (140 * t));
+            c.drawRect(Math.min(hx, mid), 0, Math.max(hx, mid), h, p);
+            c.restore();
+            p.setColor(U.TXT_DIM);
+            p.setTextAlign(Paint.Align.LEFT);
+            c.drawText("\u2039 " + left, pad * 2 + r * 2 + pad, cy + p.getTextSize() / 3f, p);
+            p.setTextAlign(Paint.Align.RIGHT);
+            c.drawText(right + " \u203A", w - pad * 2 - r * 2 - pad, cy + p.getTextSize() / 3f, p);
+            p.setColor(hx < mid ? snz : U.ACCENT);
+            c.drawCircle(hx, cy, r, p);
+            p.setColor(0xFF06281E);
+            p.setStrokeWidth(U.dp(getContext(), 2.5f));
+            p.setStrokeCap(Paint.Cap.ROUND);
+            for (int i = -1; i <= 1; i++) c.drawLine(hx + i * r * 0.3f, cy - r * 0.35f, hx + i * r * 0.3f, cy + r * 0.35f, p);
+        }
+
+        @Override public boolean onTouchEvent(MotionEvent e) {
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    if (Math.abs(e.getX() - hx) > r * 1.6f) return false;
+                    drag = true;
+                    getParent().requestDisallowInterceptTouchEvent(true);
+                    return true;
+                case MotionEvent.ACTION_MOVE:
+                    if (!drag) return false;
+                    hx = Math.max(lo(), Math.min(hi(), e.getX()));
+                    boolean now = frac() <= 0.1f || frac() >= 0.9f;
+                    if (now && !armed) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                    armed = now;
+                    invalidate();
+                    return true;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    if (!drag) return false;
+                    drag = false;
+                    armed = false;
+                    float f = frac();
+                    if (e.getActionMasked() == MotionEvent.ACTION_UP && cb != null && f >= 0.9f) { cb.stop(); return true; }
+                    if (e.getActionMasked() == MotionEvent.ACTION_UP && cb != null && f <= 0.1f) { cb.snooze(); return true; }
+                    ValueAnimator a = ValueAnimator.ofFloat(hx, getWidth() / 2f);
+                    a.setDuration(180);
+                    a.addUpdateListener(v -> { hx = (float) v.getAnimatedValue(); invalidate(); });
+                    a.start();
+                    return true;
+            }
+            return false;
         }
     }
 
@@ -69,13 +168,13 @@ public class K extends Activity {
         text.setPadding(0, U.dp(this, 10), 0, U.dp(this, 36));
         card.addView(text, new LinearLayout.LayoutParams(-1, -2));
 
-        stop = U.actionBtn(this, "STOP", true, v -> {
-            M.stopAlert(this);
-            finishAndRemoveTask();
-        });
-        stop.setTextSize(20f);
-        stop.setPadding(0, U.dp(this, 20), 0, U.dp(this, 20));
-        card.addView(stop, new LinearLayout.LayoutParams(-1, -2));
+        slide = new Slide(this);
+        slide.left = "SNOOZE " + M.val(this, "snz", 5, 1, 60) + "M";
+        slide.cb = new Slide.Cb() {
+            @Override public void snooze() { M.snooze(K.this, getIntent()); finishAndRemoveTask(); }
+            @Override public void stop() { M.stopAlert(K.this); finishAndRemoveTask(); }
+        };
+        card.addView(slide, new LinearLayout.LayoutParams(-1, U.dp(this, 76)));
 
         root.addView(card, new LinearLayout.LayoutParams(-1, -2));
         setContentView(root);
@@ -106,7 +205,8 @@ public class K extends Activity {
         text.setText(i.getStringExtra("x"));
         title.setTextColor(color);
         clock.setText(M.fmt(this, P.hm(System.currentTimeMillis())));
-        stop.setText(ring ? "STOP" : "DISMISS");
+        slide.right = ring ? "STOP" : "DISMISS";
+        slide.invalidate();
     }
 
     final Runnable watch = new Runnable() {
