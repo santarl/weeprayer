@@ -1587,6 +1587,14 @@ public class M extends Activity {
         LinearLayout preCard = U.card(this);
         preCard.addView(switchRow("np", true, "Countdown notification", "Live color-coded countdown in notifications"));
         preCard.addView(U.divider(this));
+        preCard.addView(switchRow("ov", false, "Screen overlay countdown", "Click-through timer drawn over other apps; dismiss from the notification"));
+        preCard.addView(U.divider(this));
+        preCard.addView(stepperRow("ovs", 48, 10, 1000, "Overlay size", "Text size in sp; shrinks to fit the screen"));
+        preCard.addView(U.divider(this));
+        preCard.addView(stepperRow("ovx", 50, 0, 100, "Overlay horizontal position", "0 = left, 100 = right"));
+        preCard.addView(U.divider(this));
+        preCard.addView(stepperRow("ovy", 10, 0, 100, "Overlay vertical position", "0 = top, 100 = bottom"));
+        preCard.addView(U.divider(this));
         leadRow = stepperRow("lead", 20, 1, 180, "Countdown lead time", "Minutes before each azaan");
         preCard.addView(leadRow);
         preCard.addView(U.divider(this));
