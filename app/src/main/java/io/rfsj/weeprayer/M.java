@@ -877,7 +877,8 @@ public class M extends Activity {
 
         LinearLayout schedHdr = new LinearLayout(this);
         schedHdr.setOrientation(LinearLayout.HORIZONTAL);
-        schedHdr.setPadding(U.dp(this, 10), 0, U.dp(this, 10), U.dp(this, 10));
+        // right inset = row padding (12) + bell (40), so AZAAN lines up with the times
+        schedHdr.setPadding(U.dp(this, 10), 0, U.dp(this, 52), U.dp(this, 10));
         TextView shL = U.txt(this, "TODAY'S TIMETABLE", 11f, U.TXT_MUTED, true);
         shL.setLetterSpacing(0.08f);
         TextView shR = U.txt(this, "AZAAN", 11f, U.TXT_MUTED, true);
@@ -918,6 +919,8 @@ public class M extends Activity {
             az.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
             TextView iq = U.txt(this, "", 11.5f, U.TXT_MUTED, false);
             iq.setPadding(0, U.dp(this, 2), 0, 0);
+            az.setGravity(Gravity.END);
+            iq.setGravity(Gravity.END);
             timesCol.addView(az);
             timesCol.addView(iq);
             r.addView(timesCol);
@@ -927,6 +930,7 @@ public class M extends Activity {
             bell.setPadding(U.dp(this, 10), U.dp(this, 10), U.dp(this, 10), U.dp(this, 10));
             bell.setBackground(U.ripple(this, 0, 0, 20));
             bell.setOnClickListener(v -> {
+                v.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
                 int m = sp(this).getInt("pm", 31) ^ (1 << k);
                 sp(this).edit().putInt("pm", m).apply();
                 if ((m >> k & 1) == 1) askNotif();
@@ -969,6 +973,8 @@ public class M extends Activity {
         l3Time.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
         l3Left = U.txt(this, "", 11.5f, U.TXT_MUTED, false);
         l3Left.setPadding(0, U.dp(this, 2), 0, 0);
+        l3Time.setGravity(Gravity.END);
+        l3Left.setGravity(Gravity.END);
         l3Col.addView(l3Time);
         l3Col.addView(l3Left);
         l3Row.addView(l3Col);
@@ -977,6 +983,7 @@ public class M extends Activity {
         l3Bell.setPadding(U.dp(this, 10), U.dp(this, 10), U.dp(this, 10), U.dp(this, 10));
         l3Bell.setBackground(U.ripple(this, 0, 0, 20));
         l3Bell.setOnClickListener(v -> {
+            v.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
             boolean next = !on(this, "l3r", false);
             if (next) askNotif();
             // the Settings switch writes the pref, reschedules and redraws, so the two cannot disagree
@@ -991,7 +998,7 @@ public class M extends Activity {
         tomorrowRow = new LinearLayout(this);
         tomorrowRow.setOrientation(LinearLayout.HORIZONTAL);
         tomorrowRow.setGravity(Gravity.CENTER_VERTICAL);
-        tomorrowRow.setPadding(U.dp(this, 14), U.dp(this, 11), U.dp(this, 12), U.dp(this, 10));
+        tomorrowRow.setPadding(U.dp(this, 14), U.dp(this, 11), U.dp(this, 52), U.dp(this, 10));
         tomorrowRow.setVisibility(View.GONE);
         TextView tmLbl = U.txt(this, "Tomorrow's Fajr", 13.5f, U.ACCENT_TXT, true);
         tomorrowTime = U.txt(this, "", 14f, U.TXT, true);
