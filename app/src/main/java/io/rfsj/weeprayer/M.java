@@ -60,10 +60,14 @@ public class M extends Activity {
     static final String UA = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36";
 
     static final String EVT = "io.rfsj.weeprayer.EVT";
+    static final String EVT_RING = "io.rfsj.weeprayer.EVT_RING";
     static final String STOP = "io.rfsj.weeprayer.STOP";
     static final String TEST = "io.rfsj.weeprayer.TEST";
     static final String MINUTE = "io.rfsj.weeprayer.MINUTE";
     static final String DISMISS = "io.rfsj.weeprayer.DISMISS";
+    static final long STALE = 15 * 60000L;
+    static final int RING_SLOTS = 12;
+    static final int RING_REQ_BASE = 100;
     static final int DEV = 201;
     static final int NOTE = 100;
     static final int ALERT = 101;
@@ -239,16 +243,73 @@ public class M extends Activity {
         sp(c).edit().putString("te", err).apply();
     }
 
-    // ---------- scheduling: one alarm at a time, each firing sets the next ----------
-    static void arm(Context c, long at, int kind, String name, long target, int idx) {
-        Intent i = new Intent(c, T.class).setAction(EVT)
-                .putExtra("k", kind).putExtra("n", name).putExtra("t", target).putExtra("p", idx).putExtra("e", at);
-        PendingIntent pi = PendingIntent.getBroadcast(c, 0, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        boolean rings = (kind == 1 && !clockTimer(c) && on(c, idx == 5 ? "l3r" : "az", idx != 5)) || (kind == 4 && beforeIq(c) > 0);
+    // ---------- scheduling: 12 rolling AlarmClock slots + independent silent maintenance slot ----------
+    static void scheduleRing(Context c) {
+        loc(c);
+        if (adi(c) && !fresh(c)) refresh(c);
+        long now = System.currentTimeMillis();
+        long rk = sp(c).getLong("rk", now * 8 + 7);
+        boolean tmr = clockTimer(c);
+        boolean az = !tmr && on(c, "az", true), l3r = !tmr && on(c, "l3r", false);
+        int biq = beforeIq(c);
+        int[] iqs = iqAll(c);
+        List<String> l = fresh(c) ? lines(c) : new ArrayList<>();
+        List<long[]> events = P.upcomingRings(l, rk, az, l3r, iqs, biq, RING_SLOTS);
+        while (!events.isEmpty() && events.get(0)[0] < now - STALE) {
+            long[] skipped = events.get(0);
+            rk = P.key(skipped[0], (int) skipped[1]);
+            events = P.upcomingRings(l, rk, az, l3r, iqs, biq, RING_SLOTS);
+        }
         AlarmManager am = c.getSystemService(AlarmManager.class);
-        if (rings && (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()))
-            am.setAlarmClock(new AlarmManager.AlarmClockInfo(at, open(c)), pi);
-        else set(c, at, pi);
+        boolean exact = Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms();
+        for (int slot = 0; slot < RING_SLOTS; slot++) {
+            int req = RING_REQ_BASE + slot;
+            if (slot < events.size()) {
+                long[] e = events.get(slot);
+                String name = e[2] == 5 ? "Last third" : P.nameAt((int) e[2], e[3]);
+                Intent i = new Intent(c, T.class).setAction(EVT_RING)
+                        .putExtra("k", (int) e[1]).putExtra("n", name).putExtra("t", e[3]).putExtra("p", (int) e[2]).putExtra("e", e[0]);
+                PendingIntent pi = PendingIntent.getBroadcast(c, req, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+                long at = Math.max(e[0], now + 200 + slot * 50L);
+                if (exact) am.setAlarmClock(new AlarmManager.AlarmClockInfo(at, open(c)), pi);
+                else set(c, at, pi);
+            } else {
+                PendingIntent pi = PendingIntent.getBroadcast(c, req, new Intent(c, T.class).setAction(EVT_RING),
+                        PendingIntent.FLAG_NO_CREATE | PendingIntent.FLAG_IMMUTABLE);
+                if (pi != null) am.cancel(pi);
+            }
+        }
+        if (!events.isEmpty()) {
+            sp(c).edit().putLong("rk", rk).putLong("nra", events.get(0)[0]).commit();
+        } else {
+            sp(c).edit().putLong("rk", rk).remove("nra").commit();
+        }
+    }
+
+    static void scheduleSilent(Context c) {
+        loc(c);
+        if (adi(c) && !fresh(c)) refresh(c);
+        long now = System.currentTimeMillis();
+        long sk = sp(c).getLong("sk", now * 8 + 7);
+        boolean dnd = on(c, "dnd", false);
+        long b = dnd ? val(c, "dndb", 5, 1, 120) * 60000L : 0;
+        long a = dnd ? val(c, "dnda", 35, 1, 120) * 60000L : 0;
+        boolean silentAz = clockTimer(c) || !on(c, "az", true);
+        long[] e = fresh(c) ? P.nextSilent(lines(c), sk, pre(c), on(c, "l3r", false), silentAz, b, a, iqAll(c)) : null;
+        long at;
+        Intent i = new Intent(c, T.class).setAction(EVT);
+        if (e != null) {
+            at = e[0];
+            String name = e[2] == 5 ? "Last third" : P.nameAt((int) e[2], e[3]);
+            i.putExtra("k", (int) e[1]).putExtra("n", name).putExtra("t", e[3]).putExtra("p", (int) e[2]).putExtra("e", at);
+        } else {
+            at = fresh(c)
+                    ? ym().plusMonths(1).atDay(1).atTime(0, 10).atZone(P.Z).toInstant().toEpochMilli()
+                    : now + 3600_000L;
+            i.putExtra("k", 2).putExtra("n", "").putExtra("t", 0L).putExtra("p", 0).putExtra("e", at);
+        }
+        PendingIntent pi = PendingIntent.getBroadcast(c, 0, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        set(c, Math.max(at, now + 200), pi);
     }
 
     static void set(Context c, long at, PendingIntent pi) {
@@ -258,20 +319,9 @@ public class M extends Activity {
     }
 
     static void schedule(Context c, long afterKey) {
-        loc(c);
-        if (adi(c) && !fresh(c)) refresh(c);
-        long now = System.currentTimeMillis();
-        boolean dnd = on(c, "dnd", false);
-        long b = dnd ? val(c, "dndb", 5, 1, 120) * 60000L : 0;
-        long a = dnd ? val(c, "dnda", 35, 1, 120) * 60000L : 0;
-        long[] e = fresh(c) ? P.next(lines(c), afterKey, pre(c), on(c, "l3r", false), b, a, iqAll(c), beforeIq(c)) : null;
-        if (e != null) {
-            arm(c, e[0], (int) e[1], e[2] == 5 ? "Last third" : P.nameAt((int) e[2], e[3]), e[3], (int) e[2]);
-        } else if (fresh(c)) {
-            arm(c, ym().plusMonths(1).atDay(1).atTime(0, 10).atZone(P.Z).toInstant().toEpochMilli(), 2, "", 0, 0);
-        } else {
-            arm(c, now + 3600_000L, 2, "", 0, 0);
-        }
+        sp(c).edit().putLong("rk", afterKey).putLong("sk", afterKey).apply();
+        scheduleRing(c);
+        scheduleSilent(c);
     }
 
     static void minute(Context c, boolean on) {
@@ -282,15 +332,21 @@ public class M extends Activity {
         else am.cancel(pi);
     }
 
-    static void after(Context c, long afterKey) {
-        schedule(c, afterKey);
+    static void after(Context c) {
+        schedule(c, System.currentTimeMillis() * 8 + 7);
         dndOff(c);
         W.all(c);
         keep(c);
         c.getSystemService(NotificationManager.class).deleteNotificationChannel("live");
     }
 
-    static void after(Context c) { after(c, System.currentTimeMillis() * 8 + 7); }
+    static void afterSilent(Context c, long silentKey) {
+        sp(c).edit().putLong("sk", silentKey).commit();
+        scheduleSilent(c);
+        if (fresh(c) && sp(c).getLong("nra", 0) < System.currentTimeMillis() - STALE) scheduleRing(c);
+        dndOff(c);
+        W.all(c);
+    }
 
     // ---------- keep-alive foreground notification ----------
     static void keepChannel(Context c) {
@@ -563,6 +619,7 @@ public class M extends Activity {
     @Override protected void onResume() {
         super.onResume();
         loc(this);
+        if (fresh(this) && sp(this).getLong("nra", 0) <= System.currentTimeMillis()) scheduleRing(this);
         mainV.removeCallbacks(tick);
         mainV.post(tick);
         if (awaitingBattery) {
