@@ -138,6 +138,7 @@ final class U {
         TextView v = txt(c, title.toUpperCase(java.util.Locale.ROOT), 11.5f, ACCENT_TXT, true);
         v.setLetterSpacing(0.08f);
         v.setPadding(dp(c, 6), dp(c, 22), dp(c, 6), dp(c, 8));
+        v.setTag(title);
         return v;
     }
 

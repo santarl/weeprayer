@@ -89,6 +89,8 @@ public class M extends Activity {
     // Main screen views
     View mainV, confV;
     boolean inConf;
+    /** Settings sections the person has opened; everything else starts collapsed, also after the screen is rebuilt. */
+    final java.util.Set<String> openSecs = new java.util.HashSet<>();
     TextView hdrLoc, hdrDate, hdrJumuah, hdrDots;
     // Swipe preview of the other location. Look only: it never touches prefs, alarms, widgets or P.Z.
     static final String[] LOC_NAME = {"Dubai", "Adirampattinam"}, LOC_ABBR = {"GST", "IST"}, LOC_ZONE = {"Asia/Dubai", "Asia/Kolkata"};
@@ -1829,12 +1831,38 @@ public class M extends Activity {
         aboutCard.addView(abBody);
         f.addView(aboutCard, abLp);
 
+        collapsible(f);
         ScrollView sv = new ScrollView(this);
         sv.addView(f);
         outer.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
 
         applyInsets(outer);
         return outer;
+    }
+
+    /** Turns each section label into a tap target that shows or hides the cards under it. */
+    void collapsible(LinearLayout f) {
+        for (int i = 0; i < f.getChildCount(); i++) {
+            final View h = f.getChildAt(i);
+            if (!(h instanceof TextView) || !(h.getTag() instanceof String)) continue;
+            final String ttl = (String) h.getTag();
+            final List<View> body = new ArrayList<>();
+            for (int j = i + 1; j < f.getChildCount(); j++) {
+                View b = f.getChildAt(j);
+                if (b instanceof TextView && b.getTag() instanceof String) break;
+                body.add(b);
+            }
+            final Runnable paint = () -> {
+                boolean o = openSecs.contains(ttl);
+                ((TextView) h).setText((o ? "\u25BE  " : "\u25B8  ") + ttl.toUpperCase(Locale.ROOT));
+                for (View b : body) b.setVisibility(o ? View.VISIBLE : View.GONE);
+            };
+            paint.run();
+            h.setOnClickListener(v -> {
+                if (!openSecs.remove(ttl)) openSecs.add(ttl);
+                paint.run();
+            });
+        }
     }
 
     // ---------- config row builders ----------
