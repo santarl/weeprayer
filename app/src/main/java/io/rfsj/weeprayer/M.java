@@ -30,6 +30,8 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.animation.AccelerateInterpolator;
+import android.view.animation.DecelerateInterpolator;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -93,6 +95,7 @@ public class M extends Activity {
     GestureDetector swipe;
     LinearLayout remCard;                   // dimmed while previewing
     boolean remDimmed;
+    boolean swiping;                        // a slide between locations is running
     List<String> pvDubai, pvAdi;            // in memory only; never written to the prefs cache
     String pvDubaiYm = "", pvAdiYm = "", pvErr = "";
     boolean pvFetching;
@@ -601,6 +604,7 @@ public class M extends Activity {
     @Override protected void onPause() {
         super.onPause();
         viewIdx = -1;   // come back to your own location
+        stopSwipeAnim();
         mainV.removeCallbacks(tick);
         if (inConf) after(this);
     }
@@ -613,6 +617,7 @@ public class M extends Activity {
     void showConfig(boolean open) {
         inConf = open;
         viewIdx = -1;
+        stopSwipeAnim();
         setContentView(open ? confV : mainV);
         if (open) {
             for (Runnable r : repaints) r.run();
@@ -1043,15 +1048,36 @@ public class M extends Activity {
         return viewIdx;
     }
 
-    /** Swipe: look at another location. Changes no pref, alarm or widget. */
+    /**
+     * Swipe: look at another location. The current screen slides out the way the finger went, the other
+     * location's screen slides in from the opposite side. Changes no pref, alarm or widget.
+     */
     void go(int to) {
-        if (to < 0 || to > 1 || to == viewIdx()) return;
-        viewIdx = to;
+        if (to < 0 || to > 1 || to == viewIdx() || swiping) return;
+        final int dir = to > viewIdx ? 1 : -1;      // 1: finger went left, the screen leaves to the left
+        final float w = mainSv.getWidth();
         pvRetryAt = 0;
-        mainSv.scrollTo(0, 0);
-        mainSv.setAlpha(0.3f);
-        mainSv.animate().alpha(1f).setDuration(160).start();
-        draw();
+        swiping = true;
+        mainSv.animate().translationX(-dir * w).alpha(0.4f).setDuration(140)
+                .setInterpolator(new AccelerateInterpolator())
+                .withEndAction(() -> {
+                    viewIdx = to;                   // swap the content while it is off screen
+                    mainSv.scrollTo(0, 0);
+                    draw();
+                    mainSv.setTranslationX(dir * w);
+                    mainSv.animate().translationX(0f).alpha(1f).setDuration(200)
+                            .setInterpolator(new DecelerateInterpolator())
+                            .withEndAction(() -> swiping = false).start();
+                }).start();
+    }
+
+    /** Drops a slide half way (leaving the app, opening Settings) and puts the screen back in place. */
+    void stopSwipeAnim() {
+        swiping = false;
+        if (mainSv == null) return;
+        mainSv.animate().cancel();
+        mainSv.setTranslationX(0f);
+        mainSv.setAlpha(1f);
     }
 
     /**
