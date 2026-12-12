@@ -28,7 +28,7 @@ final class U {
     static boolean term;
 
     /** Order: BG, CARD, CARD_HI, STROKE, DIVIDER, ACCENT, ACCENT_TXT, TXT, TXT_DIM, TXT_MUTED. Index 0 is the default, 1 the plain monospace Terminal. */
-    static final String[] THEME = {"Midnight", "Terminal", "Monokai", "Dracula", "Nord", "Solarized", "Gruvbox", "Tokyo Night",
+    static final String[] THEME = {"Emerald", "Terminal", "Monokai", "Dracula", "Nord", "Solarized", "Gruvbox", "Tokyo Night",
             "One Dark", "Catppuccin", "GitHub Dark", "Ros\u00E9 Pine"};
     static final int[][] PAL = {
             {0xFF0A0F14, 0xFF131B24, 0xFF1A2633, 0xFF22303D, 0xFF1C2733, 0xFF10B981, 0xFF34D399, 0xFFF1F5F9, 0xFF94A3B8, 0xFF64748B},
