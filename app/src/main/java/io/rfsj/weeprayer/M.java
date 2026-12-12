@@ -1127,13 +1127,13 @@ public class M extends Activity {
         // 2. Reminder sound
         f.addView(U.sectionLabel(this, "Reminder Sound"));
         LinearLayout sndCard = U.card(this);
-        azSoundRow = segmentedRow("azr", rings(this, "azr"), "At Azaan time", "Alarm", "Single");
+        azSoundRow = segmentedRow("azr", rings(this, "azr"), "At Azaan time", "Alarm", "Notification");
         sndCard.addView(azSoundRow);
         sndCard.addView(U.divider(this));
-        riSoundRow = segmentedRow("rir", rings(this, "rir"), "Before Iqamah", "Alarm", "Single");
+        riSoundRow = segmentedRow("rir", rings(this, "rir"), "Before Iqamah", "Alarm", "Notification");
         sndCard.addView(riSoundRow);
         TextView sndHint = U.txt(this, "Alarm rings on the alarm volume until you tap Stop (30 seconds at most, sound only — no vibration). "
-                + "Single plays one notification sound. Turn each reminder on or off on the main screen.", 12f, U.TXT_DIM, false);
+                + "Notification plays one notification sound. Turn each reminder on or off on the main screen.", 12f, U.TXT_DIM, false);
         sndHint.setPadding(U.dp(this, 16), 0, U.dp(this, 16), U.dp(this, 13));
         sndCard.addView(sndHint);
         f.addView(sndCard);
