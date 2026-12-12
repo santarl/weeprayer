@@ -91,11 +91,8 @@ public class M extends Activity {
     int viewIdx = -1;                       // which location the main screen is showing (-1: the active one)
     ScrollView mainSv;
     GestureDetector swipe;
-    LinearLayout mainContent, pvCard;
-    View mainHdr;
-    TextView pvBadge, pvTitle, pvStatus, pvColL, pvColY, pvTom, pvNote;
-    LinearLayout[] pvRows = new LinearLayout[5];
-    TextView[] pvName = new TextView[5], pvLoc = new TextView[5], pvYou = new TextView[5];
+    LinearLayout remCard;                   // dimmed while previewing
+    boolean remDimmed;
     List<String> pvDubai, pvAdi;            // in memory only; never written to the prefs cache
     String pvDubaiYm = "", pvAdiYm = "", pvErr = "";
     boolean pvFetching;
@@ -685,10 +682,6 @@ public class M extends Activity {
         gear.setOnClickListener(v -> showConfig(true));
         hdr.addView(gear, new LinearLayout.LayoutParams(U.dp(this, 44), U.dp(this, 44)));
         content.addView(hdr);
-        mainContent = content;
-        mainHdr = hdr;
-        pvCard = buildPreviewCard();
-        content.addView(pvCard);
 
         // 2. Hero Card
         heroCard = new LinearLayout(this);
@@ -841,7 +834,7 @@ public class M extends Activity {
         content.addView(schedCard);
 
         // 5. Reminders Card
-        LinearLayout remCard = U.card(this);
+        remCard = U.card(this);
         remCard.setLayoutParams(U.rowLp(this, 14));
         TextView remHdr = U.txt(this, "REMINDERS", 11f, U.TXT_MUTED, true);
         remHdr.setLetterSpacing(0.08f);
@@ -907,8 +900,8 @@ public class M extends Activity {
     void draw() {
         loc(this);
         hdrDots.setText(viewIdx() == 0 ? "● ○" : "○ ●");
-        if (viewIdx() != actIdx()) { drawPreview(); return; }
-        pvMode(false);
+        if (viewIdx() != actIdx()) { drawOther(); return; }
+        remDim(false);
         boolean isAdi = adi(this);
         List<String> l = lines(this);
         long now = System.currentTimeMillis();
@@ -1061,133 +1054,156 @@ public class M extends Activity {
         draw();
     }
 
-    /** Preview shows only the header and the preview card; the normal cards come back when it ends. */
-    void pvMode(boolean pv) {
-        for (int i = 0; i < mainContent.getChildCount(); i++) {
-            View c = mainContent.getChildAt(i);
-            if (c == mainHdr) continue;
-            if (c == pvCard) c.setVisibility(pv ? View.VISIBLE : View.GONE);
-            else if (pv) c.setVisibility(View.GONE);
-            else if (c != alertCard && c != l3Card) c.setVisibility(View.VISIBLE);   // draw() decides those two
-        }
-    }
-
-    LinearLayout buildPreviewCard() {
-        LinearLayout c = U.card(this);
-        c.setPadding(U.dp(this, 8), U.dp(this, 14), U.dp(this, 8), U.dp(this, 12));
-        c.setLayoutParams(U.rowLp(this, 14));
-        c.setVisibility(View.GONE);
-
-        pvBadge = U.pill(this, "PREVIEW", U.ACCENT_SOFT, 0, U.ACCENT_TXT, 11f);
-        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-2, -2);
-        bl.leftMargin = U.dp(this, 8);
-        c.addView(pvBadge, bl);
-        pvTitle = U.txt(this, "", 22f, U.TXT, true);
-        pvTitle.setPadding(U.dp(this, 8), U.dp(this, 10), U.dp(this, 8), U.dp(this, 2));
-        c.addView(pvTitle);
-        pvStatus = U.txt(this, "", 12f, U.TXT_DIM, false);
-        pvStatus.setPadding(U.dp(this, 8), 0, U.dp(this, 8), U.dp(this, 6));
-        c.addView(pvStatus);
-
-        LinearLayout head = new LinearLayout(this);
-        head.setOrientation(LinearLayout.HORIZONTAL);
-        head.setPadding(U.dp(this, 8), U.dp(this, 8), U.dp(this, 8), U.dp(this, 4));
-        head.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1.1f));
-        pvColL = U.txt(this, "", 11f, U.TXT_MUTED, true);
-        pvColL.setGravity(Gravity.END);
-        head.addView(pvColL, new LinearLayout.LayoutParams(0, -2, 1));
-        pvColY = U.txt(this, "", 11f, U.TXT_MUTED, true);
-        pvColY.setGravity(Gravity.END);
-        head.addView(pvColY, new LinearLayout.LayoutParams(0, -2, 1));
-        c.addView(head);
-
-        for (int i = 0; i < 5; i++) {
-            LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(U.dp(this, 8), U.dp(this, 11), U.dp(this, 8), U.dp(this, 11));
-            pvName[i] = U.txt(this, "", 15f, U.TXT, false);
-            row.addView(pvName[i], new LinearLayout.LayoutParams(0, -2, 1.1f));
-            pvLoc[i] = U.txt(this, "", 15f, U.TXT, true);
-            pvLoc[i].setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-            pvLoc[i].setGravity(Gravity.END);
-            row.addView(pvLoc[i], new LinearLayout.LayoutParams(0, -2, 1));
-            pvYou[i] = U.txt(this, "", 13.5f, U.TXT_DIM, false);
-            pvYou[i].setTypeface(Typeface.MONOSPACE);
-            pvYou[i].setGravity(Gravity.END);
-            row.addView(pvYou[i], new LinearLayout.LayoutParams(0, -2, 1));
-            pvRows[i] = row;
-            c.addView(row);
-        }
-        pvTom = U.txt(this, "", 12.5f, U.TXT_DIM, false);
-        pvTom.setPadding(U.dp(this, 8), U.dp(this, 8), U.dp(this, 8), 0);
-        c.addView(pvTom);
-        pvNote = U.txt(this, "Preview only. Your reminders, alarms and settings are unchanged. Swipe back to return.", 11.5f, U.TXT_MUTED, false);
-        pvNote.setPadding(U.dp(this, 8), U.dp(this, 12), U.dp(this, 8), 0);
-        c.addView(pvNote);
-        return c;
-    }
-
-    /** Today at the previewed location, in its own time and converted to the active location's zone. */
-    void drawPreview() {
-        pvMode(true);
+    /**
+     * The home screen for the other location: the same views, filled from that location's own times, shown in its
+     * own time. The iqamah line of each row shows the azaan in your zone instead. Everything is worked out with
+     * explicit zones: P.Z (which the alarms use) is never changed, and no pref, alarm or widget is touched.
+     */
+    void drawOther() {
         int vi = viewIdx(), me = actIdx();
-        ZoneId z = ZoneId.of(LOC_ZONE[vi]), mine = ZoneId.of(LOC_ZONE[me]);
-        ZonedDateTime now = ZonedDateTime.now(z);
-        LocalDate d = now.toLocalDate();
+        ZoneId z = ZoneId.of(LOC_ZONE[vi]);
+        long now = System.currentTimeMillis();
+        LocalDate d = Instant.ofEpochMilli(now).atZone(z).toLocalDate();
         List<String> l = previewLines(vi, d);
-        String[] r = P.row(l, d);
+        String[] r = P.row(l, d), tom = P.row(l, d.plusDays(1)), yes = P.row(l, d.minusDays(1));
 
-        hdrLoc.setText(LOC_NAME[vi] + "  •  " + LOC_ABBR[vi]);
+        remDim(true);
+        hdrLoc.setText(LOC_NAME[vi] + "  \u2022  " + LOC_ABBR[vi] + "  \u2022  PREVIEW");
         hdrDate.setText(d.format(DATE_FMT));
         hdrJumuah.setVisibility(d.getDayOfWeek() == DayOfWeek.FRIDAY ? View.VISIBLE : View.GONE);
-        pvBadge.setText("PREVIEW  •  " + fmt(this, String.format(Locale.ROOT, "%02d:%02d", now.getHour(), now.getMinute())) + " there");
-        pvTitle.setText(LOC_NAME[vi]);
-        pvColL.setText(LOC_ABBR[vi] + " (there)");
-        pvColY.setText(LOC_ABBR[me] + " (yours)");
+        footerText.setText("Preview of " + LOC_NAME[vi] + "  \u2022  your alarms and settings are unchanged\n"
+                + (vi == 1 ? "Siddiq Palli Timetable" : "Khaleej Times") + " \u2022 Tap to configure");
 
         if (r == null) {
-            pvStatus.setText(pvErr.isEmpty() ? "Loading times…" : pvErr);
-            pvStatus.setVisibility(View.VISIBLE);
+            boolean loading = vi == 0 && !YearMonth.from(d).toString().equals(pvDubaiYm);
+            heroCard.setBackground(U.heroBg(this, U.ACCENT));
+            heroBadge.setText(loading ? "LOADING TIMES" : "NO TIMES FOR TODAY");
+            heroBadge.setTextColor(U.ACCENT_TXT);
+            heroBadge.setBackground(U.round(U.ACCENT_SOFT, 0, U.dp(this, 99)));
+            heroName.setText(LOC_NAME[vi]);
+            heroMeta.setText(YearMonth.from(d).toString());
+            heroCountdown.setText("--:--");
+            heroSub.setText(!pvErr.isEmpty() ? "  " + pvErr : loading ? "  fetching monthly times" : "  no timetable entry");
+            heroIqamahPill.setVisibility(View.GONE);
             for (int i = 0; i < 5; i++) {
-                pvRows[i].setBackground(null);
-                pvRows[i].setAlpha(0.6f);
-                pvName[i].setText(P.name(i, d));
-                pvLoc[i].setText("--:--");
-                pvYou[i].setText("--:--");
+                pRows[i].setBackground(null);
+                pRows[i].setAlpha(0.6f);
+                pNames[i].setText(P.name(i, d));
+                pTags[i].setVisibility(View.GONE);
+                pAzaan[i].setText("--:--");
+                pIqamah[i].setText("");
             }
-            pvTom.setVisibility(View.GONE);
+            tomorrowDivider.setVisibility(View.GONE);
+            tomorrowRow.setVisibility(View.GONE);
+            l3Card.setVisibility(View.GONE);
+            paintChips();
+            updateAlertBanner();
             return;
         }
-        pvStatus.setVisibility(View.GONE);
 
+        long[] t0 = dayAt(r, d, z);
+        long[] tt = tom == null ? null : dayAt(tom, d.plusDays(1), z);
+        long[] ty = yes == null ? null : dayAt(yes, d.minusDays(1), z);
         int nx = -1;
-        for (int i = 0; i < 5 && nx < 0; i++)
-            if (ZonedDateTime.of(d, LocalTime.parse(r[i + 1]), z).isAfter(now)) nx = i;
-        for (int i = 0; i < 5; i++) {
-            ZonedDateTime t = ZonedDateTime.of(d, LocalTime.parse(r[i + 1]), z);
-            boolean isNext = i == nx;
-            pvRows[i].setBackground(isNext ? U.round(U.CARD_HI, U.blend(U.STROKE, col(i), 0.35f), U.dp(this, 14)) : null);
-            pvRows[i].setAlpha(!t.isAfter(now) ? 0.48f : 1f);
-            pvName[i].setText(P.name(i, d));
-            pvName[i].setTypeface(isNext ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
-            pvLoc[i].setText(fmt(this, r[i + 1]));
-            pvLoc[i].setTextColor(isNext ? col(i) : U.TXT);
-            pvYou[i].setText(inZone(t, mine));
+        for (int i = 0; i < 5 && nx < 0; i++) if (t0[i] > now) nx = i;
+        boolean afterIsha = nx < 0;
+        long target = nx >= 0 ? t0[nx] : tt != null ? tt[0] : 0;
+        int idx = nx >= 0 ? nx : 0;                  // after Isha the next one is tomorrow's Fajr
+        int accent = col(idx);
+
+        heroCard.setBackground(U.heroBg(this, accent));
+        heroBadge.setText(afterIsha && tt != null ? "TOMORROW \u2022 FAJR" : "NEXT PRAYER");
+        heroBadge.setTextColor(accent);
+        heroBadge.setBackground(U.round(U.blend(U.CARD, accent, 0.22f), 0, U.dp(this, 99)));
+        if (target == 0) {
+            heroName.setText(P.name(4, d));
+            heroMeta.setText("Azaan " + fmt(this, r[5]));
+            heroCountdown.setText("Done");
+            heroSub.setText("  for today");
+            heroIqamahPill.setVisibility(View.GONE);
+        } else {
+            heroName.setText(P.name(idx, nx >= 0 ? d : d.plusDays(1)));
+            heroMeta.setText("Azaan " + fmt(this, nx >= 0 ? r[nx + 1] : tom[1]));
+            heroCountdown.setText(P.leftClock(target - now + 999));
+            heroSub.setText("  until Azaan");
+            heroIqamahPill.setVisibility(View.VISIBLE);
+            heroIqamahPill.setText("Your time  \u2022  " + yours(target, z, me));
+
+            heroProgFill.setBackground(U.round(accent, 0, U.dp(this, 3)));
+            long from = nx > 0 ? t0[nx - 1] : nx == 0 ? (ty != null ? ty[4] : target - 6 * 3600000L) : t0[4];
+            int trackW = heroProgTrack.getWidth();
+            if (trackW > 0 && target > from) {
+                float frac = Math.max(0.02f, Math.min(1f, (float) (now - from) / (float) (target - from)));
+                ViewGroup.LayoutParams lp = heroProgFill.getLayoutParams();
+                lp.width = Math.round(trackW * frac);
+                heroProgFill.setLayoutParams(lp);
+            } else if (trackW == 0) {
+                heroProgTrack.post(this::draw);
+            }
         }
-        String[] tom = nx < 0 ? P.row(l, d.plusDays(1)) : null;
-        pvTom.setVisibility(tom != null ? View.VISIBLE : View.GONE);
-        if (tom != null)
-            pvTom.setText("Fajr tomorrow  " + fmt(this, tom[1]) + "  →  "
-                    + inZone(ZonedDateTime.of(d.plusDays(1), LocalTime.parse(tom[1]), z), mine));
+
+        for (int i = 0; i < 5; i++) {
+            boolean isNext = !afterIsha && i == nx;
+            pRows[i].setBackground(isNext ? U.round(U.CARD_HI, U.blend(U.STROKE, col(i), 0.35f), U.dp(this, 14)) : null);
+            pRows[i].setAlpha(t0[i] <= now ? 0.48f : 1f);
+            pNames[i].setText(P.name(i, d));
+            pNames[i].setTextColor(U.TXT);
+            pNames[i].setTypeface(isNext ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+            if (isNext) {
+                pTags[i].setVisibility(View.VISIBLE);
+                pTags[i].setText("NEXT");
+                pTags[i].setTextColor(col(i));
+                pTags[i].setBackground(U.round(U.blend(U.CARD, col(i), 0.20f), 0, U.dp(this, 99)));
+            } else {
+                pTags[i].setVisibility(View.GONE);
+            }
+            pAzaan[i].setText(fmt(this, r[i + 1]));
+            pAzaan[i].setTextColor(isNext ? col(i) : U.TXT);
+            pIqamah[i].setText(yours(t0[i], z, me));       // where home shows the iqamah time
+        }
+
+        boolean showTom = afterIsha && tt != null;
+        tomorrowDivider.setVisibility(showTom ? View.VISIBLE : View.GONE);
+        tomorrowRow.setVisibility(showTom ? View.VISIBLE : View.GONE);
+        if (showTom) tomorrowTime.setText(fmt(this, tom[1]) + "  (" + yours(tt[0], z, me) + ")");
+
+        long q = 0;                                  // start of the last third of the night there
+        if (on(this, "l3", false)) {
+            if (ty != null && now < t0[0]) q = ty[3] + (t0[0] - ty[3]) * 2 / 3;
+            else if (tt != null) q = t0[3] + (tt[0] - t0[3]) * 2 / 3;
+        }
+        l3Card.setVisibility(q != 0 ? View.VISIBLE : View.GONE);
+        if (q != 0) {
+            l3Time.setText(fmt(this, hmAt(Instant.ofEpochMilli(q).atZone(z))));
+            l3Left.setText(q > now ? "Starts in " + P.left(q - now) : "Tahajjud window active");
+        }
+        paintChips();
+        updateAlertBanner();
     }
 
-    /** The same instant on the clock of another zone, with -1d / +1d when that is a different date. */
-    String inZone(ZonedDateTime t, ZoneId zone) {
-        ZonedDateTime m = t.withZoneSameInstant(zone);
-        String s = fmt(this, String.format(Locale.ROOT, "%02d:%02d", m.getHour(), m.getMinute()));
+    /** That instant on the clock of the active location, e.g. "3:33 AM GST", with -1d / +1d when it is another date there. */
+    String yours(long ms, ZoneId there, int me) {
+        ZonedDateTime t = Instant.ofEpochMilli(ms).atZone(there), m = t.withZoneSameInstant(ZoneId.of(LOC_ZONE[me]));
+        String s = fmt(this, hmAt(m)) + " " + LOC_ABBR[me];
         int dd = m.toLocalDate().compareTo(t.toLocalDate());
         return dd == 0 ? s : s + (dd < 0 ? " -1d" : " +1d");
+    }
+
+    static String hmAt(ZonedDateTime t) { return String.format(Locale.ROOT, "%02d:%02d", t.getHour(), t.getMinute()); }
+
+    /** The five azaan instants of one stored day, in the given zone. */
+    static long[] dayAt(String[] row, LocalDate d, ZoneId z) {
+        long[] t = new long[5];
+        for (int i = 0; i < 5; i++) t[i] = ZonedDateTime.of(d, LocalTime.parse(row[i + 1]), z).toInstant().toEpochMilli();
+        return t;
+    }
+
+    /** Grey the reminder card while previewing, so nothing there is mistaken for the previewed location's. */
+    void remDim(boolean dim) {
+        if (dim == remDimmed) return;
+        remDimmed = dim;
+        en(remCard, !dim);
+        if (!dim) paintedChips = Integer.MIN_VALUE;   // let paintChips decide the chips' state again
     }
 
     /** Timetable lines for a location that is not the active one. Adirampattinam is built in; Dubai is fetched. */
