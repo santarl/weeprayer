@@ -4,6 +4,7 @@
 #   tools/staging-install.sh            run the "staging" workflow, wait, download the APK, adb install it
 #   tools/staging-install.sh --latest   skip the build: install the newest staging pre-release
 #   tools/staging-install.sh --old      pick any earlier release (staging or v-release) to install
+#   tools/staging-install.sh --delete   delete staging pre-releases (one, several, or all but the newest)
 #   tools/staging-install.sh --pick     choose the adb device again
 #
 # Device: $WEEPRAYER_ADB if set (an adb serial, e.g. adb-XXXX._adb-tls-connect._tcp), otherwise the one
@@ -23,12 +24,14 @@ cd "$(git rev-parse --show-toplevel)"
 pick=0
 latest=0
 old=0
+del=0
 for a in "$@"; do
   case "$a" in
     --pick) pick=1 ;;
     --latest) latest=1 ;;
     --old) old=1 ;;
-    -h|--help) sed -n '2,11p' "$0"; exit 0 ;;
+    --delete) del=1 ;;
+    -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
     *) die "unknown option: $a (try --help)" ;;
   esac
 done
@@ -45,6 +48,46 @@ load_releases() {
 show_releases() {
   local i
   for i in "${!TAGS[@]}"; do printf '  %2d) %-22s %-12s %s\n' $((i + 1)) "${TAGS[$i]}" "${KINDS[$i]}" "${DATES[$i]}" >&2; done
+}
+
+STAGING='.isPrerelease and (.tagName | startswith("staging-"))'
+
+# Deletes one release and its tag, but only if it really is a staging pre-release (checked again here).
+delete_staging() {
+  local ok
+  ok=$(gh release view "$1" --json tagName,isPrerelease -q "$STAGING") || die "could not look up $1"
+  [ "$ok" = true ] || die "refusing to delete $1: only staging pre-releases can be deleted"
+  gh release delete "$1" --cleanup-tag --yes
+  echo "deleted $1" >&2
+}
+
+# Only staging pre-releases are ever listed or deleted; v-releases are never touched.
+delete_menu() {
+  local ans yn n i t picks=()
+  load_releases "$STAGING"
+  [ "${#TAGS[@]}" -gt 0 ] || die "no staging pre-releases to delete"
+  echo "Staging pre-releases (newest first). v-releases are never listed or deleted:" >&2
+  show_releases
+  echo "   a) delete all except the newest (${TAGS[0]})" >&2
+  echo "   q) cancel" >&2
+  read -r -p "Delete which? [numbers like '2 3', a, q]: " ans
+  case "$ans" in
+    q|Q|"") echo "cancelled" >&2; return 0 ;;
+    a|A)
+      [ "${#TAGS[@]}" -gt 1 ] || { echo "only one staging pre-release; nothing to delete" >&2; return 0; }
+      for i in "${!TAGS[@]}"; do
+        if [ "$i" -gt 0 ]; then picks+=("${TAGS[$i]}"); fi
+      done ;;
+    *)
+      for n in ${ans//,/ }; do
+        [[ "$n" =~ ^[0-9]+$ ]] && [ "$n" -ge 1 ] && [ "$n" -le "${#TAGS[@]}" ] || die "invalid choice: $n"
+        picks+=("${TAGS[$((n - 1))]}")
+      done ;;
+  esac
+  echo "Will delete the release and its tag: ${picks[*]}" >&2
+  read -r -p "Sure? [y/N] " yn
+  [[ "$yn" =~ ^[Yy] ]] || { echo "cancelled" >&2; return 0; }
+  for t in "${picks[@]}"; do delete_staging "$t"; done
 }
 
 # Installs an APK; if Android refuses a downgrade, offers to uninstall first (that erases the app's data).
@@ -83,6 +126,8 @@ choose_device() {
   echo "Saved $DEVICE to $CONF" >&2
   echo "To skip the lookup from your shell instead: export WEEPRAYER_ADB=$DEVICE" >&2
 }
+
+if [ "$del" = 1 ]; then delete_menu; exit 0; fi
 
 DEVICE=""
 if [ "$pick" = 0 ]; then
