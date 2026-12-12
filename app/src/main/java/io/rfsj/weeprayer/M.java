@@ -1181,7 +1181,9 @@ public class M extends Activity {
 
                 pAzaan[i].setText(fmt(this, r[i + 1]));
                 pAzaan[i].setTextColor(isNext ? col(i) : U.TXT);
-                pIqamah[i].setVisibility(View.GONE); // the big card already shows iqamah
+                boolean rowIq = on(this, "tiq", false); // off by default: the big card already shows iqamah
+                pIqamah[i].setText(rowIq ? "Iqamah " + fmt(this, P.addMinutesHm(r[i + 1], iq(this, i))) : "");
+                pIqamah[i].setVisibility(rowIq ? View.VISIBLE : View.GONE);
             }
 
             String[] tom = P.row(l, d.plusDays(1));
@@ -1189,7 +1191,8 @@ public class M extends Activity {
             tomorrowDivider.setVisibility(showTom ? View.VISIBLE : View.GONE);
             tomorrowRow.setVisibility(showTom ? View.VISIBLE : View.GONE);
             if (showTom) {
-                tomorrowTime.setText(fmt(this, tom[1]) + "  (" + fmt(this, P.addMinutesHm(tom[1], iq(this, 0))) + ")");
+                tomorrowTime.setText(fmt(this, tom[1])
+                        + (on(this, "tiq", false) ? "  (" + fmt(this, P.addMinutesHm(tom[1], iq(this, 0))) + ")" : ""));
             }
 
             boolean showL3 = on(this, "l3", false);
@@ -1664,6 +1667,8 @@ public class M extends Activity {
         f.addView(U.sectionLabel(this, "Display"));
         LinearLayout dispCard = U.card(this);
         dispCard.addView(segmentedRow("h12", true, "Time format", "12-hour", "24-hour"));
+        dispCard.addView(U.divider(this));
+        dispCard.addView(switchRow("tiq", false, "Show Iqamah in timetable", "Add iqamah times under each azaan"));
         dispCard.addView(U.divider(this));
         dispCard.addView(switchRow("l3", false, "Show Last 1/3 of Night", "Display Tahajjud start time on the main screen"));
         f.addView(dispCard);
