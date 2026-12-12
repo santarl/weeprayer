@@ -113,6 +113,7 @@ public class M extends Activity {
     TextView alertTitle, alertBody, alertAction;
     LinearLayout[] pRows = new LinearLayout[5];
     View[] pBars = new View[5];
+    ImageView[] pBells = new ImageView[5];  // per-prayer reminder on/off
     TextView[] pNames = new TextView[5], pTags = new TextView[5], pAzaan = new TextView[5], pIqamah = new TextView[5];
     View tomorrowDivider;
     LinearLayout tomorrowRow;
@@ -874,6 +875,20 @@ public class M extends Activity {
             timesCol.addView(iq);
             r.addView(timesCol);
 
+            final int k = i;
+            ImageView bell = new ImageView(this);
+            bell.setPadding(U.dp(this, 10), U.dp(this, 10), U.dp(this, 10), U.dp(this, 10));
+            bell.setBackground(U.ripple(this, 0, 0, 20));
+            bell.setOnClickListener(v -> {
+                int m = sp(this).getInt("pm", 31) ^ (1 << k);
+                sp(this).edit().putInt("pm", m).apply();
+                if ((m >> k & 1) == 1) askNotif();
+                after(this);
+                draw();
+            });
+            r.addView(bell, new LinearLayout.LayoutParams(U.dp(this, 40), U.dp(this, 40)));
+            pBells[i] = bell;
+
             pRows[i] = r;
             pBars[i] = bar;
             pNames[i] = nm;
@@ -959,6 +974,7 @@ public class M extends Activity {
         hdrDots.setText(viewIdx() == 0 ? "● ○" : "○ ●");
         if (viewIdx() != actIdx()) { drawOther(); return; }
         remDim(false);
+        paintBells(true);
         boolean isAdi = adi(this);
         List<String> l = lines(this);
         long now = System.currentTimeMillis();
@@ -1208,6 +1224,7 @@ public class M extends Activity {
         String[] r = P.row(l, d), tom = P.row(l, d.plusDays(1)), yes = P.row(l, d.minusDays(1));
 
         remDim(true);
+        paintBells(false);
         hdrLoc.setText(LOC_NAME[vi] + "  \u2022  " + LOC_ABBR[vi] + "  \u2022  PREVIEW");
         hdrDate.setText(d.format(DATE_FMT));
         hdrJumuah.setVisibility(d.getDayOfWeek() == DayOfWeek.FRIDAY ? View.VISIBLE : View.GONE);
@@ -1336,6 +1353,21 @@ public class M extends Activity {
         long[] t = new long[5];
         for (int i = 0; i < 5; i++) t[i] = ZonedDateTime.of(d, LocalTime.parse(row[i + 1]), z).toInstant().toEpochMilli();
         return t;
+    }
+
+    /**
+     * The bell on each prayer row: on rings that prayer's reminders (as far as the global switches allow), off
+     * mutes them. Not shown while previewing the other location (look only) or when both reminders are off.
+     */
+    void paintBells(boolean show) {
+        boolean master = on(this, "az", true) || on(this, "ri", true);
+        for (int i = 0; i < 5; i++) {
+            boolean ring = prayerOn(this, i);
+            pBells[i].setVisibility(show && master ? View.VISIBLE : View.GONE);
+            pBells[i].setImageResource(ring ? R.drawable.ic_bell : R.drawable.ic_bell_off);
+            pBells[i].setColorFilter(ring ? U.ACCENT_TXT : U.TXT_MUTED);
+            pBells[i].setContentDescription(P.N[i] + (ring ? " reminders on" : " reminders off"));
+        }
     }
 
     /** Grey the reminder card while previewing, so nothing there is mistaken for the previewed location's. */
