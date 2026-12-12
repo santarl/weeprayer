@@ -43,7 +43,7 @@ public class K extends Activity {
     static class Slide extends View {
         interface Cb { void snooze(); void stop(); }
         Cb cb;
-        String left = "SNOOZE", right = "STOP";
+        String left = "SNOOZE", sub = "", right = "STOP";
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path clip = new Path();
         private final int pad, snz = 0xFFF59E0B;
@@ -83,10 +83,18 @@ public class K extends Activity {
             c.drawRect(Math.min(hx, mid), 0, Math.max(hx, mid), h, p);
             c.restore();
             p.setColor(U.TXT_DIM);
+            // Labels sit at the ends, clear of the resting handle, and shrink if the track is narrow.
+            float in = U.dp(getContext(), 16), room = mid - r - in - pad, size = p.getTextSize();
+            String l = "\u2039 " + left, rt = right + " \u203A";
+            float fit = Math.min(1f, room / Math.max(p.measureText(l), p.measureText(rt)));
+            p.setTextSize(size * fit);
+            float base = cy + p.getTextSize() / 3f, half = sub.isEmpty() ? 0 : p.getTextSize() * 0.6f;
             p.setTextAlign(Paint.Align.LEFT);
-            c.drawText("\u2039 " + left, pad * 2 + r * 2 + pad, cy + p.getTextSize() / 3f, p);
+            c.drawText(l, in, base - half, p);
+            if (!sub.isEmpty()) c.drawText(sub, in + p.measureText("\u2039 "), base + half, p);
             p.setTextAlign(Paint.Align.RIGHT);
-            c.drawText(right + " \u203A", w - pad * 2 - r * 2 - pad, cy + p.getTextSize() / 3f, p);
+            c.drawText(rt, w - in, base, p);
+            p.setTextSize(size);
             p.setColor(hx < mid ? snz : U.ACCENT);
             c.drawCircle(hx, cy, r, p);
             p.setColor(0xFF06281E);
@@ -169,7 +177,7 @@ public class K extends Activity {
         card.addView(text, new LinearLayout.LayoutParams(-1, -2));
 
         slide = new Slide(this);
-        slide.left = "SNOOZE " + M.val(this, "snz", 5, 1, 60) + "M";
+        slide.sub = M.val(this, "snz", 5, 1, 60) + " MIN";
         slide.cb = new Slide.Cb() {
             @Override public void snooze() { M.snooze(K.this, getIntent()); finishAndRemoveTask(); }
             @Override public void stop() { M.stopAlert(K.this); finishAndRemoveTask(); }
