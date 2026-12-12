@@ -54,7 +54,8 @@ public class W extends AppWidgetProvider {
         int[] pc = U.PAL[wi];
         boolean term = wi == 1;
         RemoteViews v = new RemoteViews(pkg, term ? R.layout.wt_root : R.layout.w_root);
-        if (!term) v.setInt(R.id.wbg, "setColorFilter", 0xEB000000 | (pc[0] & 0xFFFFFF)); // tint the rounded shape with the theme
+        // tint the rounded shape with the theme; pure black (Midnight) stays opaque
+        if (!term) v.setInt(R.id.wbg, "setColorFilter", (pc[0] == 0xFF000000 ? 0xFF000000 : 0xEB000000) | (pc[0] & 0xFFFFFF));
         v.setOnClickPendingIntent(R.id.root, PendingIntent.getActivity(c, 0, new Intent(c, M.class), PendingIntent.FLAG_IMMUTABLE));
         v.removeAllViews(R.id.rows);
         boolean cd = M.on(c, "wcd", true), secs = w >= 110;

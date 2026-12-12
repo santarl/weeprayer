@@ -29,7 +29,7 @@ final class U {
 
     /** Order: BG, CARD, CARD_HI, STROKE, DIVIDER, ACCENT, ACCENT_TXT, TXT, TXT_DIM, TXT_MUTED. Index 0 is the default, 1 the plain monospace Terminal. */
     static final String[] THEME = {"Emerald", "Terminal", "Monokai", "Dracula", "Nord", "Solarized", "Gruvbox", "Tokyo Night",
-            "One Dark", "Catppuccin", "GitHub Dark", "Ros\u00E9 Pine"};
+            "One Dark", "Catppuccin", "GitHub Dark", "Ros\u00E9 Pine", "Midnight"};
     static final int[][] PAL = {
             {0xFF0A0F14, 0xFF131B24, 0xFF1A2633, 0xFF22303D, 0xFF1C2733, 0xFF10B981, 0xFF34D399, 0xFFF1F5F9, 0xFF94A3B8, 0xFF64748B},
             {0xFF000000, 0xFF000000, 0xFF1A1A1A, 0xFF3A3A3A, 0xFF262626, 0xFF4ADE80, 0xFF86EFAC, 0xFFFFFFFF, 0xFFA3A3A3, 0xFF737373},
@@ -43,6 +43,7 @@ final class U {
             {0xFF1E1E2E, 0xFF181825, 0xFF313244, 0xFF45475A, 0xFF2A2B3C, 0xFFCBA6F7, 0xFFCBA6F7, 0xFFCDD6F4, 0xFFA6ADC8, 0xFF6C7086},
             {0xFF0D1117, 0xFF161B22, 0xFF21262D, 0xFF30363D, 0xFF21262D, 0xFF58A6FF, 0xFF58A6FF, 0xFFE6EDF3, 0xFF8B949E, 0xFF6E7681},
             {0xFF191724, 0xFF1F1D2E, 0xFF26233A, 0xFF403D52, 0xFF2A273F, 0xFFC4A7E7, 0xFFEBBCBA, 0xFFE0DEF4, 0xFF908CAA, 0xFF6E6A86},
+            {0xFF000000, 0xFF000000, 0xFF000000, 0xFF222222, 0xFF161616, 0xFF10B981, 0xFF34D399, 0xFFF1F5F9, 0xFF94A3B8, 0xFF64748B},
     };
 
     static void theme(int i) {
