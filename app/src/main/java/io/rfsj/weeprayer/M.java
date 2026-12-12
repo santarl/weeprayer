@@ -71,6 +71,7 @@ public class M extends Activity {
     static final String STOP = "io.rfsj.weeprayer.STOP";
     static final String TEST = "io.rfsj.weeprayer.TEST";
     static final String MINUTE = "io.rfsj.weeprayer.MINUTE";
+    static final String OVD = "io.rfsj.weeprayer.OVD";
     static final String DISMISS = "io.rfsj.weeprayer.DISMISS";
     static final int DEV = 201;
     static final int NOTE = 100;
@@ -354,10 +355,14 @@ public class M extends Activity {
                 .setChronometerCountDown(true)
                 .setTimeoutAfter(Math.max(1000, timeoutMs))
                 .setContentIntent(open(c));
+        if (on(c, "ov", false))
+            b.addAction(new Notification.Action.Builder((Icon) null, "Dismiss", PendingIntent.getBroadcast(c, 6,
+                    new Intent(c, T.class).setAction(OVD), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE)).build());
         nm.notify(NOTE, b.build());
+        O.show(c, when, color);
     }
 
-    static void cancelNote(Context c) { c.getSystemService(NotificationManager.class).cancel(NOTE); }
+    static void cancelNote(Context c) { c.getSystemService(NotificationManager.class).cancel(NOTE); O.hide(); }
 
     static PendingIntent open(Context c) {
         return PendingIntent.getActivity(c, 0, new Intent(c, M.class), PendingIntent.FLAG_IMMUTABLE);
