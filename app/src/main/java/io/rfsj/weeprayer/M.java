@@ -1632,13 +1632,13 @@ public class M extends Activity {
         // 5b. Appearance
         f.addView(U.sectionLabel(this, "Appearance"));
         LinearLayout apCard = U.card(this);
-        apCard.addView(segmentedRow("ath", false, "App style", "Terminal", "Emerald"));
+        apCard.addView(segmentedRow("ath", false, "App style", "Terminal", "Midnight"));
         f.addView(apCard);
 
         // 6. Home Screen Widget
         f.addView(U.sectionLabel(this, "Home Screen Widget"));
         LinearLayout widCard = U.card(this);
-        widCard.addView(segmentedRow("wth", false, "Widget style", "Terminal", "Emerald"));
+        widCard.addView(segmentedRow("wth", false, "Widget style", "Terminal", "Midnight"));
         widCard.addView(U.divider(this));
         widCard.addView(switchRow("wcd", true, "Show countdown on widget", "Live countdown under the next prayer"));
         widCard.addView(U.divider(this));
