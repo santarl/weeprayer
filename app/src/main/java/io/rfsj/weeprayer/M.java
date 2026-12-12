@@ -71,6 +71,7 @@ public class M extends Activity {
     static final String STOP = "io.rfsj.weeprayer.STOP";
     static final String TEST = "io.rfsj.weeprayer.TEST";
     static final String MINUTE = "io.rfsj.weeprayer.MINUTE";
+    static final String SNOOZE = "io.rfsj.weeprayer.SNOOZE";
     static final String OVD = "io.rfsj.weeprayer.OVD";
     static final String DISMISS = "io.rfsj.weeprayer.DISMISS";
     static final int DEV = 201;
@@ -429,6 +430,22 @@ public class M extends Activity {
         if (Settings.canDrawOverlays(c)) {
             try { c.startActivity(page); } catch (Exception ignored) {}
         }
+    }
+
+    /** Silences the alert and rings it again after the snooze time, unless that would be past its own end. */
+    static void snooze(Context c, Intent i) {
+        long now = System.currentTimeMillis(), at = now + val(c, "snz", 5, 1, 60) * 60000L;
+        long left = i.getLongExtra("s", now) + i.getLongExtra("m", 30000) - at;
+        boolean ring = i.getBooleanExtra("r", true);
+        stopAlert(c);
+        if (left < 10000) return;
+        PendingIntent pi = PendingIntent.getBroadcast(c, 7, new Intent(c, T.class).setAction(SNOOZE)
+                .putExtra("t", i.getStringExtra("t")).putExtra("x", i.getStringExtra("x"))
+                .putExtra("c", i.getIntExtra("c", 0)).putExtra("r", ring).putExtra("m", left),
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        AlarmManager am = c.getSystemService(AlarmManager.class);
+        if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) am.setAlarmClock(new AlarmManager.AlarmClockInfo(at, open(c)), pi);
+        else set(c, at, pi);
     }
 
     static void stopAlert(Context c) {
@@ -1644,6 +1661,12 @@ public class M extends Activity {
         tmrHint.setPadding(U.dp(this, 16), 0, U.dp(this, 16), U.dp(this, 13));
         tmrCard.addView(tmrHint);
         f.addView(tmrCard);
+
+        // 2c. Alarm screen
+        f.addView(U.sectionLabel(this, "Alarm Screen"));
+        LinearLayout snzCard = U.card(this);
+        snzCard.addView(stepperRow("snz", 5, 1, 60, "Snooze time", "Minutes before the alarm rings again"));
+        f.addView(snzCard);
 
         // 3. Pre-Azaan Countdown
         f.addView(U.sectionLabel(this, "Pre-Azaan Countdown"));

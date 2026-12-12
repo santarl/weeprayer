@@ -55,6 +55,8 @@ public class L extends Service {
                 .putExtra("x", text)
                 .putExtra("c", color)
                 .putExtra("r", ring)
+                .putExtra("m", max)
+                .putExtra("s", System.currentTimeMillis())
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_NO_USER_ACTION);
 
         try {
