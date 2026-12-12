@@ -146,7 +146,19 @@ public class M extends Activity {
     static boolean adi(Context c) { return on(c, "adi", false); }
 
     /** Sets the time zone for the chosen location. Called at every entry point. */
-    static void loc(Context c) { U.theme(val(c, "athm", 0, 0, U.PAL.length - 1)); P.Z = ZoneId.of(adi(c) ? "Asia/Kolkata" : "Asia/Dubai"); }
+    static boolean light(Context c) {
+        if (!on(c, "sys", false)) return on(c, "lm", false);
+        return (c.getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                != android.content.res.Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    static void loc(Context c) {
+        boolean lm = light(c);
+        int i = val(c, "athm", 0, 0, U.PAL.length - 1);
+        if (lm) { int l = val(c, "lthm", -1, -1, U.PAL.length - 1); if (l >= 0) i = l; } // -1 is Auto
+        U.theme(i, lm);
+        c.setTheme(lm ? android.R.style.Theme_DeviceDefault_Light_NoActionBar : android.R.style.Theme_DeviceDefault_NoActionBar);
+        P.Z = ZoneId.of(adi(c) ? "Asia/Kolkata" : "Asia/Dubai"); }
 
     static int iqDef(Context c, int i) { return adi(c) ? IQ_ADI[Math.max(0, Math.min(4, i))] : 10; }
 
@@ -164,7 +176,7 @@ public class M extends Activity {
     /** Whether the reminders (at azaan, before iqamah) are on for prayer i (0-4). A bit mask in "pm": all five are on until one is turned off. */
     static boolean prayerOn(Context c, int i) { return (sp(c).getInt("pm", 31) >> i & 1) == 1; }
 
-    static int col(int idx) { return COL[Math.max(0, Math.min(5, idx))]; }
+    static int col(int idx) { return U.ink(COL[Math.max(0, Math.min(5, idx))]); }
 
     static YearMonth ym() { return YearMonth.now(P.Z); }
 
@@ -488,8 +500,7 @@ public class M extends Activity {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         loc(this);
-        getWindow().setStatusBarColor(U.BG);
-        getWindow().setNavigationBarColor(U.BG);
+        U.bars(getWindow());
 
         mainV = U.term ? buildTerm() : buildMain();
         confV = buildConfig();
@@ -749,7 +760,7 @@ public class M extends Activity {
         dateRow.setPadding(0, U.dp(this, 4), 0, 0);
         hdrDate = U.txt(this, "", 19f, U.TXT, true);
         dateRow.addView(hdrDate);
-        hdrJumuah = U.pill(this, "Jumu'ah", 0x26FBBF24, 0x66FBBF24, 0xFFFBBF24, 11f);
+        hdrJumuah = U.pill(this, "Jumu'ah", 0x26FBBF24, 0x66FBBF24, U.ink(0xFFFBBF24), 11f);
         LinearLayout.LayoutParams jumLp = new LinearLayout.LayoutParams(-2, -2);
         jumLp.leftMargin = U.dp(this, 8);
         hdrJumuah.setVisibility(View.GONE);
@@ -758,8 +769,23 @@ public class M extends Activity {
 
         hdr.addView(hdrLeft, new LinearLayout.LayoutParams(0, -2, 1));
 
+        ImageView mode = new ImageView(this);
+        mode.setImageResource(U.light ? R.drawable.ic_moon : R.drawable.ic_sun);
+        mode.setColorFilter(U.TXT);
+        mode.setPadding(U.dp(this, 11), U.dp(this, 11), U.dp(this, 11), U.dp(this, 11));
+        mode.setBackground(U.ripple(this, U.CARD, U.STROKE, 14));
+        mode.setContentDescription(U.light ? "Switch to dark mode" : "Switch to light mode");
+        mode.setOnClickListener(v -> {
+            sp(this).edit().putBoolean("lm", !U.light).putBoolean("sys", false).apply(); // a manual pick ends Follow system
+            themeChanged(false);
+        });
+        LinearLayout.LayoutParams modeLp = new LinearLayout.LayoutParams(U.dp(this, 44), U.dp(this, 44));
+        modeLp.rightMargin = U.dp(this, 8);
+        hdr.addView(mode, modeLp);
+
         ImageView gear = new ImageView(this);
         gear.setImageResource(R.drawable.ic_settings);
+        gear.setColorFilter(U.TXT);
         gear.setPadding(U.dp(this, 11), U.dp(this, 11), U.dp(this, 11), U.dp(this, 11));
         gear.setBackground(U.ripple(this, U.CARD, U.STROKE, 14));
         gear.setContentDescription("Settings");
@@ -807,7 +833,7 @@ public class M extends Activity {
 
         FrameLayout progWrap = new FrameLayout(this);
         heroProgTrack = new View(this);
-        heroProgTrack.setBackground(U.round(0x26FFFFFF, 0, U.dp(this, 3)));
+        heroProgTrack.setBackground(U.round(U.light ? 0x26000000 : 0x26FFFFFF, 0, U.dp(this, 3)));
         progWrap.addView(heroProgTrack, new FrameLayout.LayoutParams(-1, U.dp(this, 5)));
         heroProgFill = new View(this);
         heroProgFill.setBackground(U.round(U.ACCENT, 0, U.dp(this, 3)));
@@ -993,11 +1019,11 @@ public class M extends Activity {
 
     View buildTerm() {
         termT = new TextView(this);
-        termT.setTextColor(0xFFFFFFFF);
+        termT.setTextColor(U.TXT);
         termT.setTextSize(22);
         termT.setTypeface(Typeface.MONOSPACE);
         termSt = new TextView(this);
-        termSt.setTextColor(0xFF666666);
+        termSt.setTextColor(U.TXT_MUTED);
         termSt.setTextSize(12);
         termSt.setPadding(0, 48, 0, 0);
         LinearLayout c = new LinearLayout(this);
@@ -1006,12 +1032,12 @@ public class M extends Activity {
         c.addView(termSt);
         TextView cf = new TextView(this);
         cf.setText("config");
-        cf.setTextColor(0xFF666666);
+        cf.setTextColor(U.TXT_MUTED);
         cf.setTextSize(16);
         cf.setPadding(48, 120, 96, 48);
         cf.setOnClickListener(v -> showConfig(true));
         FrameLayout m = new FrameLayout(this);
-        m.setBackgroundColor(0xFF000000);
+        m.setBackgroundColor(U.BG);
         m.addView(c, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
         m.addView(cf, new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START));
         return m;
@@ -1593,6 +1619,7 @@ public class M extends Activity {
 
         ImageView backBtn = new ImageView(this);
         backBtn.setImageResource(R.drawable.ic_back);
+        backBtn.setColorFilter(U.TXT);
         backBtn.setPadding(U.dp(this, 10), U.dp(this, 10), U.dp(this, 10), U.dp(this, 10));
         backBtn.setBackground(U.ripple(this, 0, 0, 12));
         backBtn.setContentDescription("Back");
@@ -1625,7 +1652,11 @@ public class M extends Activity {
         // Appearance
         f.addView(U.sectionLabel(this, "Appearance"));
         LinearLayout apCard = U.card(this);
-        apCard.addView(themeRow("athm", "App theme"));
+        apCard.addView(switchRow("sys", false, "Follow system", "Match the phone’s light or dark mode"));
+        apCard.addView(U.divider(this));
+        apCard.addView(themeRow("athm", "Dark mode theme"));
+        apCard.addView(U.divider(this));
+        apCard.addView(themeRow("lthm", "Light mode theme"));
         f.addView(apCard);
 
         // 1. Display
@@ -1843,15 +1874,14 @@ public class M extends Activity {
     }
 
     /** Rebuilds both screens in the new colours and stays in Settings, at the same scroll position. */
-    void themeChanged() {
+    void themeChanged(boolean config) {
         loc(this);
-        getWindow().setStatusBarColor(U.BG);
-        getWindow().setNavigationBarColor(U.BG);
+        U.bars(getWindow());
         final int y = cfgSv != null ? cfgSv.getScrollY() : 0;
         mainV.removeCallbacks(tick);
         mainV = U.term ? buildTerm() : buildMain();
         confV = buildConfig();
-        showConfig(true);
+        showConfig(config);
         mainV.postDelayed(tick, 1000);
         confV.post(() -> cfgSv.scrollTo(0, y));
     }
@@ -1866,15 +1896,18 @@ public class M extends Activity {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.topMargin = U.dp(this, 10);
         r.addView(fl, lp);
-        final int cur = val(this, key, 0, 0, U.PAL.length - 1);
+        final boolean lt = key.equals("lthm");
+        final int lo = lt ? -1 : 0; // -1 is the light picker's Auto
+        final int cur = val(this, key, lo, lo, U.PAL.length - 1);
         final int[] shown = {0};
         new Runnable() {
             @Override public void run() {
                 fl.removeAllViews();
                 fl.addView(themePill(key, cur, cur));
                 int n = 0;
+                if (lt && cur != -1 && shown[0] > 0) { fl.addView(themePill(key, -1, cur)); n++; }
                 for (int j = 0; j < U.ORDER.length && n < shown[0]; j++) if (U.ORDER[j] != cur) { int i = U.ORDER[j]; fl.addView(themePill(key, i, cur)); n++; }
-                if (shown[0] < U.PAL.length - 1) {
+                if (shown[0] < U.PAL.length - 1 - lo) {
                     TextView more = U.txt(M.this, "More \u203A", 12.5f, U.TXT_DIM, true);
                     more.setPadding(U.dp(M.this, 12), U.dp(M.this, 7), U.dp(M.this, 12), U.dp(M.this, 7));
                     more.setBackground(U.round(0, U.STROKE, U.dp(M.this, 99)));
@@ -1888,14 +1921,17 @@ public class M extends Activity {
 
     TextView themePill(final String key, final int i, int cur) {
         final boolean sel = i == cur;
-        TextView t = U.txt(this, U.THEME[i], 12.5f, sel ? 0xFF06281E : U.PAL[i][6], true);
+        final boolean lt = key.equals("lthm");
+        // Each pill previews its own palette; Auto previews the light variant of the dark theme.
+        int[] p = (lt ? U.PAL_L : U.PAL)[i >= 0 ? i : val(this, "athm", 0, 0, U.PAL.length - 1)];
+        TextView t = U.txt(this, i < 0 ? "Auto" : U.THEME[i], 12.5f, sel ? (lt ? 0xFFFFFFFF : 0xFF06281E) : p[6], true);
         t.setPadding(U.dp(this, 12), U.dp(this, 7), U.dp(this, 12), U.dp(this, 7));
-        t.setBackground(U.round(sel ? U.PAL[i][5] : U.CARD_HI, sel ? 0 : U.STROKE, U.dp(this, 99)));
+        t.setBackground(U.round(sel ? p[5] : p[0], sel ? 0 : U.STROKE, U.dp(this, 99)));
         t.setOnClickListener(v -> {
             if (sel) return;
             sp(this).edit().putInt(key, i).apply();
             W.all(this);
-            themeChanged();
+            themeChanged(true);
         });
         return t;
     }
@@ -1955,9 +1991,9 @@ public class M extends Activity {
         Runnable paint = () -> {
             boolean isAdi = adi(this);
             bDub.setBackground(!isAdi ? U.round(U.ACCENT, 0, U.dp(this, 8)) : null);
-            bDub.setTextColor(!isAdi ? 0xFF06281E : U.TXT_DIM);
+            bDub.setTextColor(!isAdi ? U.ON_ACCENT : U.TXT_DIM);
             bAdi.setBackground(isAdi ? U.round(U.ACCENT, 0, U.dp(this, 8)) : null);
-            bAdi.setTextColor(isAdi ? 0xFF06281E : U.TXT_DIM);
+            bAdi.setTextColor(isAdi ? U.ON_ACCENT : U.TXT_DIM);
         };
         paint.run();
 
@@ -2031,7 +2067,9 @@ public class M extends Activity {
         U.styleSwitch(sw);
         sw.setChecked(on(this, key, def));
         sw.setOnCheckedChangeListener((v, isOn) -> {
+            if (key.equals("sys") && !isOn) sp(this).edit().putBoolean("lm", U.light).apply(); // stay as shown
             sp(this).edit().putBoolean(key, isOn).apply();
+            if (key.equals("sys")) { v.post(() -> themeChanged(true)); return; }
             if (isOn && (key.equals("az") || key.equals("ri") || key.equals("np") || key.equals("ti") || key.equals("ka"))) askNotif();
             if (key.equals("ka")) keep(this);
             if (key.equals("dnd") && !isOn) {
@@ -2076,9 +2114,9 @@ public class M extends Activity {
         Runnable paint = () -> {
             boolean isOn = on(this, key, def);
             bOn.setBackground(isOn ? U.round(U.ACCENT, 0, U.dp(this, 8)) : null);
-            bOn.setTextColor(isOn ? 0xFF06281E : U.TXT_DIM);
+            bOn.setTextColor(isOn ? U.ON_ACCENT : U.TXT_DIM);
             bOff.setBackground(!isOn ? U.round(U.ACCENT, 0, U.dp(this, 8)) : null);
-            bOff.setTextColor(!isOn ? 0xFF06281E : U.TXT_DIM);
+            bOff.setTextColor(!isOn ? U.ON_ACCENT : U.TXT_DIM);
         };
         paint.run();
 
@@ -2118,7 +2156,7 @@ public class M extends Activity {
             int s = !on(this, enKey, true) ? 0 : rings(this, ringKey) ? 2 : 1;
             for (int i = 0; i < 3; i++) {
                 b[i].setBackground(i == s ? U.round(U.ACCENT, 0, U.dp(this, 8)) : null);
-                b[i].setTextColor(i == s ? 0xFF06281E : U.TXT_DIM);
+                b[i].setTextColor(i == s ? U.ON_ACCENT : U.TXT_DIM);
             }
         };
         paint.run();

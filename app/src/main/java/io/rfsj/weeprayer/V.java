@@ -34,7 +34,7 @@ public class V extends Activity {
         float m;
         Guides(Context c) {
             super(c);
-            faint.setColor(0x33FFFFFF);
+            faint.setColor(U.light ? 0x33000000 : 0x33FFFFFF);
             faint.setStrokeWidth(U.dp(c, 1));
             faint.setStyle(Paint.Style.STROKE);
             hot.setColor(U.ACCENT);

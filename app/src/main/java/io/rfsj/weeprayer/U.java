@@ -48,8 +48,46 @@ final class U {
             {0xFF000000, 0xFF000000, 0xFF000000, 0xFF222222, 0xFF161616, 0xFF10B981, 0xFF34D399, 0xFFF1F5F9, 0xFF94A3B8, 0xFF64748B},
     };
 
-    static void theme(int i) {
-        int[] p = PAL[Math.max(0, Math.min(PAL.length - 1, i))];
+    /** Light variant of each PAL entry, same indexes. */
+    static final int[][] PAL_L = {
+            {0xFFF5F7FA, 0xFFFFFFFF, 0xFFEAF0F4, 0xFFD5DEE6, 0xFFE2E8EE, 0xFF047857, 0xFF047857, 0xFF0F172A, 0xFF475569, 0xFF64748B},
+            {0xFFFFFFFF, 0xFFFFFFFF, 0xFFEDEDED, 0xFFBDBDBD, 0xFFD9D9D9, 0xFF15803D, 0xFF166534, 0xFF000000, 0xFF404040, 0xFF666666},
+            {0xFFFAFAFA, 0xFFFFFFFF, 0xFFEFEFE8, 0xFFD8D8CC, 0xFFE6E6DC, 0xFF4D7C0F, 0xFF4D7C0F, 0xFF272822, 0xFF55564C, 0xFF75715E},
+            {0xFFF8F8F2, 0xFFFFFFFF, 0xFFEDEDF5, 0xFFD4D4E4, 0xFFE3E3EE, 0xFF7C3AED, 0xFF6D28D9, 0xFF282A36, 0xFF4B4F66, 0xFF6272A4},
+            {0xFFECEFF4, 0xFFFFFFFF, 0xFFE5E9F0, 0xFFCDD4E0, 0xFFD8DEE9, 0xFF4C6A92, 0xFF3B5B85, 0xFF2E3440, 0xFF434C5E, 0xFF5E6A80},
+            {0xFFFDF6E3, 0xFFFFFBF0, 0xFFEEE8D5, 0xFFDDD6C1, 0xFFE6DFCA, 0xFF1F7A73, 0xFF1B6E68, 0xFF073642, 0xFF586E75, 0xFF6E8186},
+            {0xFFFBF1C7, 0xFFFFF8D9, 0xFFEBDBB2, 0xFFD5C4A1, 0xFFE0D0AA, 0xFFAF3A03, 0xFF9D3303, 0xFF3C3836, 0xFF504945, 0xFF7C6F64},
+            {0xFFE1E2E7, 0xFFF0F1F5, 0xFFD5D6DE, 0xFFBFC1CF, 0xFFCDCEDA, 0xFF2E5CC7, 0xFF2450B0, 0xFF343B58, 0xFF4C5578, 0xFF6B7394},
+            {0xFFFAFAFA, 0xFFFFFFFF, 0xFFEEEEF0, 0xFFDADBDF, 0xFFE5E5E8, 0xFF2F6FD0, 0xFF2A62BA, 0xFF383A42, 0xFF55575F, 0xFF73767E},
+            {0xFFEFF1F5, 0xFFFFFFFF, 0xFFE6E9EF, 0xFFCCD0DA, 0xFFDCE0E8, 0xFF8839EF, 0xFF7528D8, 0xFF4C4F69, 0xFF5C5F77, 0xFF7C7F93},
+            {0xFFFFFFFF, 0xFFF6F8FA, 0xFFEAEEF2, 0xFFD0D7DE, 0xFFD8DEE4, 0xFF0969DA, 0xFF0969DA, 0xFF1F2328, 0xFF57606A, 0xFF6E7781},
+            {0xFFFAF4ED, 0xFFFFFAF3, 0xFFF2E9E1, 0xFFDFDAD9, 0xFFEBE4DF, 0xFF7C5FA3, 0xFF8B4A62, 0xFF575279, 0xFF6E6A86, 0xFF797593},
+            {0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFD0D0D0, 0xFFE4E4E4, 0xFF047857, 0xFF047857, 0xFF000000, 0xFF404040, 0xFF666666},
+    };
+
+    static boolean light;
+    static int ON_ACCENT = 0xFF06281E;
+
+    /** Darkens pale colours so they stay readable on a light background. */
+    static int ink(int c) {
+        return light && Color.luminance(c) > 0.2f ? blend(c, 0xFF000000, 0.4f) : c;
+    }
+
+    /** Status and navigation bar colour, with dark icons in light mode. */
+    static void bars(android.view.Window w) {
+        w.setStatusBarColor(BG);
+        w.setNavigationBarColor(BG);
+        int f = android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        android.view.View d = w.getDecorView();
+        d.setSystemUiVisibility(light ? d.getSystemUiVisibility() | f : d.getSystemUiVisibility() & ~f);
+    }
+
+    static void theme(int i, boolean lm) {
+        i = Math.max(0, Math.min(PAL.length - 1, i));
+        int[] p = (lm ? PAL_L : PAL)[i];
+        light = lm;
+        ON_ACCENT = lm ? 0xFFFFFFFF : 0xFF06281E;
+        WARN_TXT = lm ? 0xFF92400E : 0xFFFBBF24;
         term = i == 1;
         BG = p[0]; CARD = p[1]; CARD_HI = p[2]; STROKE = p[3]; DIVIDER = p[4];
         ACCENT = p[5]; ACCENT_SOFT = (p[5] & 0xFFFFFF) | 0x26000000; ACCENT_TXT = p[6];
@@ -92,7 +130,7 @@ final class U {
 
     static final int WARN_BG = 0x26F59E0B;
     static final int WARN_STROKE = 0x66F59E0B;
-    static final int WARN_TXT = 0xFFFBBF24;
+    static int WARN_TXT = 0xFFFBBF24;
     static int TXT = 0xFFF1F5F9;
     static int TXT_DIM = 0xFF94A3B8;
     static int TXT_MUTED = 0xFF64748B;
@@ -120,7 +158,7 @@ final class U {
     static Drawable ripple(Context c, int fill, int stroke, float rDp) {
         GradientDrawable base = round(fill, stroke, dp(c, rDp));
         GradientDrawable mask = round(0xFFFFFFFF, 0, dp(c, rDp));
-        return new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), base, mask);
+        return new RippleDrawable(ColorStateList.valueOf(light ? 0x22000000 : 0x33FFFFFF), base, mask);
     }
 
     static int blend(int base, int overlay, float ratio) {
@@ -170,7 +208,7 @@ final class U {
         );
         ColorStateList track = new ColorStateList(
                 new int[][]{{android.R.attr.state_checked}, {}},
-                new int[]{ACCENT, 0xFF334155}
+                new int[]{ACCENT, light ? 0xFFCBD5E1 : 0xFF334155}
         );
         sw.setThumbTintList(thumb);
         sw.setTrackTintList(track);
@@ -192,7 +230,7 @@ final class U {
     }
 
     static TextView actionBtn(Context c, String label, boolean primary, View.OnClickListener onClick) {
-        TextView b = txt(c, label, 14f, primary ? 0xFF06281E : TXT, true);
+        TextView b = txt(c, label, 14f, primary ? ON_ACCENT : TXT, true);
         b.setGravity(Gravity.CENTER);
         b.setPadding(dp(c, 16), dp(c, 13), dp(c, 16), dp(c, 13));
         b.setBackground(ripple(c, primary ? ACCENT : CARD_HI, primary ? 0 : STROKE, 14));

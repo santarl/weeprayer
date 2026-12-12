@@ -97,7 +97,7 @@ public class K extends Activity {
             p.setTextSize(size);
             p.setColor(hx < mid ? snz : U.ACCENT);
             c.drawCircle(hx, cy, r, p);
-            p.setColor(0xFF06281E);
+            p.setColor(U.ON_ACCENT);
             p.setStrokeWidth(U.dp(getContext(), 2.5f));
             p.setStrokeCap(Paint.Cap.ROUND);
             for (int i = -1; i <= 1; i++) c.drawLine(hx + i * r * 0.3f, cy - r * 0.35f, hx + i * r * 0.3f, cy + r * 0.35f, p);
@@ -141,8 +141,7 @@ public class K extends Activity {
         M.loc(this);
         current = new WeakReference<>(this);
         wakeScreen();
-        getWindow().setStatusBarColor(U.BG);
-        getWindow().setNavigationBarColor(U.BG);
+        U.bars(getWindow());
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -206,7 +205,7 @@ public class K extends Activity {
 
     private void show(Intent i) {
         if (i == null) return;
-        int color = i.getIntExtra("c", U.TXT);
+        int color = U.ink(i.getIntExtra("c", U.TXT));
         boolean ring = i.getBooleanExtra("r", true);
         autoCloseWithService = i.getBooleanExtra("w", true);
         title.setText(i.getStringExtra("t"));
