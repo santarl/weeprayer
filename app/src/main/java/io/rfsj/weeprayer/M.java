@@ -1419,7 +1419,7 @@ public class M extends Activity {
         boolean needExact = Build.VERSION.SDK_INT >= 31 && !getSystemService(AlarmManager.class).canScheduleExactAlarms();
         boolean needFsi = Build.VERSION.SDK_INT >= 34 && remOn
                 && !getSystemService(NotificationManager.class).canUseFullScreenIntent();
-        boolean needOverlay = (remOn || clockTimer(this)) && !Settings.canDrawOverlays(this);
+        boolean needOverlay = (remOn || clockTimer(this) || on(this, "ov", false)) && !Settings.canDrawOverlays(this);
         boolean needBattery = remOn && !ignoring();
         boolean needDnd = on(this, "dnd", false) && !getSystemService(NotificationManager.class).isNotificationPolicyAccessGranted();
         String fetchErr = sp(this).getString("e", "");
