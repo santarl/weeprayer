@@ -1622,6 +1622,12 @@ public class M extends Activity {
         locCard.addView(nameRow("name", "Name (optional)"));
         f.addView(locCard);
 
+        // Appearance
+        f.addView(U.sectionLabel(this, "Appearance"));
+        LinearLayout apCard = U.card(this);
+        apCard.addView(themeRow("athm", "App theme"));
+        f.addView(apCard);
+
         // 1. Display
         f.addView(U.sectionLabel(this, "Display"));
         LinearLayout dispCard = U.card(this);
@@ -1712,12 +1718,6 @@ public class M extends Activity {
         dndCard.addView(permRow("Do Not Disturb access", "System permission to toggle DND", dndBadge,
                 v -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))));
         f.addView(dndCard);
-
-        // 5b. Appearance
-        f.addView(U.sectionLabel(this, "Appearance"));
-        LinearLayout apCard = U.card(this);
-        apCard.addView(themeRow("athm", "App theme"));
-        f.addView(apCard);
 
         // 6. Home Screen Widget
         f.addView(U.sectionLabel(this, "Home Screen Widget"));
@@ -1873,7 +1873,7 @@ public class M extends Activity {
                 fl.removeAllViews();
                 fl.addView(themePill(key, cur, cur));
                 int n = 0;
-                for (int i = 0; i < U.PAL.length && n < shown[0]; i++) if (i != cur) { fl.addView(themePill(key, i, cur)); n++; }
+                for (int j = 0; j < U.ORDER.length && n < shown[0]; j++) if (U.ORDER[j] != cur) { int i = U.ORDER[j]; fl.addView(themePill(key, i, cur)); n++; }
                 if (shown[0] < U.PAL.length - 1) {
                     TextView more = U.txt(M.this, "More \u203A", 12.5f, U.TXT_DIM, true);
                     more.setPadding(U.dp(M.this, 12), U.dp(M.this, 7), U.dp(M.this, 12), U.dp(M.this, 7));

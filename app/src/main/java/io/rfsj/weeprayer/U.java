@@ -30,6 +30,8 @@ final class U {
     /** Order: BG, CARD, CARD_HI, STROKE, DIVIDER, ACCENT, ACCENT_TXT, TXT, TXT_DIM, TXT_MUTED. Index 0 is the default, 1 the plain monospace Terminal. */
     static final String[] THEME = {"Emerald", "Terminal", "Monokai", "Dracula", "Nord", "Solarized", "Gruvbox", "Tokyo Night",
             "One Dark", "Catppuccin", "GitHub Dark", "Ros\u00E9 Pine", "Midnight"};
+    /** Order the pills are listed in; saved choices are PAL indexes, so those never move. */
+    static final int[] ORDER = {0, 12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};
     static final int[][] PAL = {
             {0xFF0A0F14, 0xFF131B24, 0xFF1A2633, 0xFF22303D, 0xFF1C2733, 0xFF10B981, 0xFF34D399, 0xFFF1F5F9, 0xFF94A3B8, 0xFF64748B},
             {0xFF000000, 0xFF000000, 0xFF1A1A1A, 0xFF3A3A3A, 0xFF262626, 0xFF4ADE80, 0xFF86EFAC, 0xFFFFFFFF, 0xFFA3A3A3, 0xFF737373},
