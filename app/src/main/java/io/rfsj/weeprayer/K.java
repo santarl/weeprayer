@@ -61,7 +61,7 @@ public class K extends Activity {
 
         title = U.txt(this, "", 30f, U.TXT, true);
         title.setGravity(Gravity.CENTER);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTypeface(U.font(true));
         card.addView(title, new LinearLayout.LayoutParams(-1, -2));
 
         text = U.txt(this, "", 17f, U.TXT_DIM, false);

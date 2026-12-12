@@ -17,20 +17,42 @@ import android.widget.TextView;
 
 /** Lightweight pure-Android UI primitives: rounded cards, pills, switches, and clean typography. */
 final class U {
-    static final int BG = 0xFF0A0F14;
-    static final int CARD = 0xFF131B24;
-    static final int CARD_HI = 0xFF1A2633;
-    static final int STROKE = 0xFF22303D;
-    static final int DIVIDER = 0xFF1C2733;
-    static final int ACCENT = 0xFF10B981;
-    static final int ACCENT_SOFT = 0x2610B981;
-    static final int ACCENT_TXT = 0xFF34D399;
+    static int BG = 0xFF0A0F14;
+    static int CARD = 0xFF131B24;
+    static int CARD_HI = 0xFF1A2633;
+    static int STROKE = 0xFF22303D;
+    static int DIVIDER = 0xFF1C2733;
+    static int ACCENT = 0xFF10B981;
+    static int ACCENT_SOFT = 0x2610B981;
+    static int ACCENT_TXT = 0xFF34D399;
+    static boolean term;
+
+    /** App style: false = the default emerald look, true = black, monospace and phosphor green. Colours are re-read on every screen build. */
+    static void theme(boolean t) {
+        term = t;
+        BG = t ? 0xFF000000 : 0xFF0A0F14;
+        CARD = t ? 0xFF000000 : 0xFF131B24;
+        CARD_HI = t ? 0xFF1A1A1A : 0xFF1A2633;
+        STROKE = t ? 0xFF3A3A3A : 0xFF22303D;
+        DIVIDER = t ? 0xFF262626 : 0xFF1C2733;
+        ACCENT = t ? 0xFF4ADE80 : 0xFF10B981;
+        ACCENT_SOFT = t ? 0x264ADE80 : 0x2610B981;
+        ACCENT_TXT = t ? 0xFF86EFAC : 0xFF34D399;
+        TXT = t ? 0xFFFFFFFF : 0xFFF1F5F9;
+        TXT_DIM = t ? 0xFFA3A3A3 : 0xFF94A3B8;
+        TXT_MUTED = t ? 0xFF737373 : 0xFF64748B;
+    }
+
+    static Typeface font(boolean bold) {
+        return term ? Typeface.create(Typeface.MONOSPACE, bold ? Typeface.BOLD : Typeface.NORMAL) : bold ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT;
+    }
+
     static final int WARN_BG = 0x26F59E0B;
     static final int WARN_STROKE = 0x66F59E0B;
     static final int WARN_TXT = 0xFFFBBF24;
-    static final int TXT = 0xFFF1F5F9;
-    static final int TXT_DIM = 0xFF94A3B8;
-    static final int TXT_MUTED = 0xFF64748B;
+    static int TXT = 0xFFF1F5F9;
+    static int TXT_DIM = 0xFF94A3B8;
+    static int TXT_MUTED = 0xFF64748B;
 
     static int dp(Context c, float dp) {
         return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, dp, c.getResources().getDisplayMetrics()));
@@ -70,7 +92,7 @@ final class U {
         v.setText(s);
         v.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
         v.setTextColor(color);
-        if (bold) v.setTypeface(Typeface.DEFAULT_BOLD);
+        v.setTypeface(font(bold));
         return v;
     }
 

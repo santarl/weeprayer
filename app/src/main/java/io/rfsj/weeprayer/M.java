@@ -142,7 +142,7 @@ public class M extends Activity {
     static boolean adi(Context c) { return on(c, "adi", false); }
 
     /** Sets the time zone for the chosen location. Called at every entry point. */
-    static void loc(Context c) { P.Z = ZoneId.of(adi(c) ? "Asia/Kolkata" : "Asia/Dubai"); }
+    static void loc(Context c) { U.theme(on(c, "ath", false)); P.Z = ZoneId.of(adi(c) ? "Asia/Kolkata" : "Asia/Dubai"); }
 
     static int iqDef(Context c, int i) { return adi(c) ? IQ_ADI[Math.max(0, Math.min(4, i))] : 10; }
 
@@ -1059,7 +1059,7 @@ public class M extends Activity {
 
                 pNames[i].setText(P.name(i, d));
                 pNames[i].setTextColor(U.TXT);
-                pNames[i].setTypeface(isNext || isNowWin ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+                pNames[i].setTypeface(U.font(isNext || isNowWin));
 
                 if (isNowWin) {
                     pTags[i].setVisibility(View.VISIBLE);
@@ -1300,7 +1300,7 @@ public class M extends Activity {
             pRows[i].setAlpha(t0[i] <= now ? 0.48f : 1f);
             pNames[i].setText(P.name(i, d));
             pNames[i].setTextColor(U.TXT);
-            pNames[i].setTypeface(isNext ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+            pNames[i].setTypeface(U.font(isNext));
             if (isNext) {
                 pTags[i].setVisibility(View.VISIBLE);
                 pTags[i].setText("NEXT");
@@ -1629,6 +1629,12 @@ public class M extends Activity {
                 v -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))));
         f.addView(dndCard);
 
+        // 5b. Appearance
+        f.addView(U.sectionLabel(this, "Appearance"));
+        LinearLayout apCard = U.card(this);
+        apCard.addView(segmentedRow("ath", false, "App style", "Terminal", "Emerald"));
+        f.addView(apCard);
+
         // 6. Home Screen Widget
         f.addView(U.sectionLabel(this, "Home Screen Widget"));
         LinearLayout widCard = U.card(this);
@@ -1874,6 +1880,7 @@ public class M extends Activity {
 
     /** The timer type changes what gets scheduled and which rows apply. */
     void changed(String key) {
+        if (key.equals("ath")) { recreate(); return; }
         if (!key.equals("tmr")) return;
         gates();
         if (!inConf) { after(this); draw(); }
