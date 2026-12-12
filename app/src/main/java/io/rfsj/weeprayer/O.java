@@ -3,6 +3,7 @@ package io.rfsj.weeprayer;
 import android.content.Context;
 import android.graphics.PixelFormat;
 import android.graphics.Typeface;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
@@ -11,34 +12,80 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 
 /** Click-through countdown drawn over other apps. Hidden only via the notification's Dismiss action (or when it reaches zero). */
 final class O {
-    private static TextView v;
+    private static LinearLayout v;
     private static WindowManager wm;
     private static long target;
+    private static String label = "";
     private static final Handler h = new Handler(Looper.getMainLooper());
     private static final Runnable tick = O::update;
 
-    static void show(Context c, long when, int color) {
+    /** "PRAYER NAME IN" above a big timer; shared with the position editor so both look identical. */
+    static LinearLayout make(Context c, int color) {
+        LinearLayout r = new LinearLayout(c);
+        r.setOrientation(LinearLayout.VERTICAL);
+        r.setGravity(Gravity.CENTER_HORIZONTAL);
+        TextView l = new TextView(c), t = new TextView(c);
+        l.setTypeface(Typeface.DEFAULT_BOLD);
+        l.setLetterSpacing(0.08f);
+        t.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        for (TextView x : new TextView[]{l, t}) {
+            x.setTextColor(color);
+            x.setShadowLayer(8f, 0f, 0f, 0xFF000000);
+            x.setIncludeFontPadding(false);
+            x.setSingleLine(true);
+            r.addView(x);
+        }
+        return r;
+    }
+
+    /** Sets the texts at timer size sp and shrinks them so the block fits w x h px. Leaves r measured; returns the shrink factor (1 = none). */
+    static float fit(LinearLayout r, String lab, String time, float sp, int w, int hh) {
+        DisplayMetrics dm = r.getResources().getDisplayMetrics();
+        TextView l = (TextView) r.getChildAt(0), t = (TextView) r.getChildAt(1);
+        l.setText(lab);
+        t.setText(time);
+        float pt = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, dm);
+        l.setTextSize(TypedValue.COMPLEX_UNIT_PX, pt * 0.38f);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_PX, pt);
+        r.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
+        float k = Math.min(1f, Math.min((float) w / Math.max(1, r.getMeasuredWidth()), (float) hh / Math.max(1, r.getMeasuredHeight())));
+        if (k < 1f) {
+            k *= 0.98f;
+            l.setTextSize(TypedValue.COMPLEX_UNIT_PX, pt * 0.38f * k);
+            t.setTextSize(TypedValue.COMPLEX_UNIT_PX, pt * k);
+            r.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
+        }
+        return k;
+    }
+
+    static int[] screen(Context c) {
+        DisplayMetrics m = new DisplayMetrics();
+        c.getSystemService(WindowManager.class).getDefaultDisplay().getRealMetrics(m);
+        return new int[]{m.widthPixels, m.heightPixels};
+    }
+
+    static void show(Context c, long when, int color, String title) {
         if (!M.on(c, "ov", false) || !Settings.canDrawOverlays(c)) { hide(); return; }
         Context a = c.getApplicationContext();
         h.post(() -> {
             hideNow();
             target = when;
+            label = (title + " in").toUpperCase();
             wm = a.getSystemService(WindowManager.class);
-            v = new TextView(a);
-            v.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-            v.setTextColor(color);
-            v.setShadowLayer(8f, 0f, 0f, 0xFF000000);
-            v.setIncludeFontPadding(false);
+            v = make(a, color);
             WindowManager.LayoutParams lp = new WindowManager.LayoutParams(-2, -2,
                     WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                     WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                            | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+                            | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                            | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                     PixelFormat.TRANSLUCENT);
             lp.gravity = Gravity.TOP | Gravity.START;
+            if (Build.VERSION.SDK_INT >= 28) lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
             try { wm.addView(v, lp); } catch (Exception e) { v = null; return; }
             update();
         });
@@ -49,22 +96,11 @@ final class O {
         long left = target - System.currentTimeMillis();
         if (left <= 0) { hideNow(); return; }
         Context c = v.getContext();
-        String s = P.leftClock(left + 999);
-        DisplayMetrics dm = c.getResources().getDisplayMetrics();
-        float sp = M.val(c, "ovs", 48, 10, 1000);
-        v.setText(s);
-        v.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
-        // shrink to fit the screen, never beyond it
-        v.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
-        float k = Math.min(1f, Math.min((float) dm.widthPixels / Math.max(1, v.getMeasuredWidth()),
-                (float) dm.heightPixels / Math.max(1, v.getMeasuredHeight())));
-        if (k < 1f) {
-            v.setTextSize(TypedValue.COMPLEX_UNIT_PX, v.getTextSize() * k * 0.98f);
-            v.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
-        }
+        int[] s = screen(c);
+        fit(v, label, P.leftClock(left + 999), M.val(c, "ovs", 48, 10, 1000), s[0], s[1]);
         WindowManager.LayoutParams lp = (WindowManager.LayoutParams) v.getLayoutParams();
-        lp.x = Math.round((dm.widthPixels - v.getMeasuredWidth()) * M.val(c, "ovx", 50, 0, 100) / 100f);
-        lp.y = Math.round((dm.heightPixels - v.getMeasuredHeight()) * M.val(c, "ovy", 10, 0, 100) / 100f);
+        lp.x = Math.round((s[0] - v.getMeasuredWidth()) * M.val(c, "ovx", 50, 0, 100) / 100f);
+        lp.y = Math.round((s[1] - v.getMeasuredHeight()) * M.val(c, "ovy", 10, 0, 100) / 100f);
         try { wm.updateViewLayout(v, lp); } catch (Exception ignored) {}
         h.removeCallbacks(tick);
         h.postDelayed(tick, 1000 - (System.currentTimeMillis() % 1000) + 5);

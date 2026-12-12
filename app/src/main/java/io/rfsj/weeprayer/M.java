@@ -359,7 +359,7 @@ public class M extends Activity {
             b.addAction(new Notification.Action.Builder((Icon) null, "Dismiss", PendingIntent.getBroadcast(c, 6,
                     new Intent(c, T.class).setAction(OVD), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE)).build());
         nm.notify(NOTE, b.build());
-        O.show(c, when, color);
+        O.show(c, when, color, title);
     }
 
     static void cancelNote(Context c) { c.getSystemService(NotificationManager.class).cancel(NOTE); O.hide(); }
