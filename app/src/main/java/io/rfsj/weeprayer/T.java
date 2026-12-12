@@ -12,6 +12,11 @@ public class T extends BroadcastReceiver {
         M.loc(c);
         String a = i.getAction();
         if (M.STOP.equals(a)) { M.stopAlert(c); return; }
+        if (M.paused(c)) {
+            if (M.MINUTE.equals(a)) W.render(c); // the widget only displays times, so it stays live
+            else M.after(c);
+            return;
+        }
         if (M.SNOOZE.equals(a)) {
             M.alert(c, i.getStringExtra("t"), i.getStringExtra("x"), i.getIntExtra("c", 0), i.getBooleanExtra("r", true), i.getLongExtra("m", 30000));
             return;

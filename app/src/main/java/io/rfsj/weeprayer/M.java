@@ -302,8 +302,21 @@ public class M extends Activity {
         else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
     }
 
+    /** The Tools switch that silences this install, e.g. a test build running beside the release one. */
+    static boolean paused(Context c) { return on(c, "off", false); }
+
+    /** Drops the pending alarm and anything already showing or sounding. T ignores whatever else still fires. */
+    static void quiet(Context c) {
+        c.getSystemService(AlarmManager.class).cancel(PendingIntent.getBroadcast(c, 0, new Intent(c, T.class).setAction(EVT),
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+        stopAlert(c);
+        cancelNote(c);
+        sp(c).edit().putLong("dnduntil", 0).apply();
+    }
+
     static void schedule(Context c, long afterKey) {
         loc(c);
+        if (paused(c)) { quiet(c); return; }
         if (adi(c) && !fresh(c)) refresh(c);
         long now = System.currentTimeMillis();
         boolean dnd = on(c, "dnd", false);
@@ -346,7 +359,7 @@ public class M extends Activity {
     static void keep(Context c) {
         try {
             Intent i = new Intent(c, S.class);
-            if (on(c, "ka", false)) c.startForegroundService(i);
+            if (on(c, "ka", false) && !paused(c)) c.startForegroundService(i);
             else c.stopService(i);
         } catch (Exception e) {
             sp(c).edit().putString("te", "Keep-alive service blocked by battery settings").apply();
@@ -355,6 +368,7 @@ public class M extends Activity {
 
     // ---------- built-in countdown notification (silent, ticks by itself) ----------
     static void note(Context c, String title, String text, long when, long timeoutMs, int color) {
+        if (paused(c)) return;
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel("rem", "Prayer countdown", NotificationManager.IMPORTANCE_LOW));
         Notification.Builder b = new Notification.Builder(c, "rem")
@@ -732,6 +746,13 @@ public class M extends Activity {
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(U.dp(this, 18), U.dp(this, 14), U.dp(this, 18), U.dp(this, 24));
+
+        if (paused(this)) {
+            TextView off = U.txt(this, "Paused: no alarms or reminders. Tap to change.", 13f, U.WARN_TXT, true);
+            off.setPadding(0, 0, 0, U.dp(this, 10));
+            off.setOnClickListener(v -> showConfig(true));
+            content.addView(off);
+        }
 
         // 1. Top Header
         LinearLayout hdr = new LinearLayout(this);
@@ -1829,6 +1850,9 @@ public class M extends Activity {
 
         // 8. Test & Tools
         f.addView(U.sectionLabel(this, "Tools & Timetable"));
+        LinearLayout offCard = U.card(this);
+        offCard.addView(switchRow("off", false, "Pause this app", "No alarms, reminders or Do Not Disturb. Times and widget still work."));
+        f.addView(offCard);
         LinearLayout testCard = U.card(this);
         testCard.setPadding(U.dp(this, 14), U.dp(this, 14), U.dp(this, 14), U.dp(this, 14));
 
@@ -2089,6 +2113,7 @@ public class M extends Activity {
             if (key.equals("sys") && !isOn) sp(this).edit().putBoolean("lm", U.light).apply(); // stay as shown
             sp(this).edit().putBoolean(key, isOn).apply();
             if (key.equals("sys")) { v.post(() -> themeChanged(true)); return; }
+            if (key.equals("off")) { after(this); v.post(() -> themeChanged(true)); return; }
             if (isOn && (key.equals("az") || key.equals("ri") || key.equals("np") || key.equals("ti") || key.equals("ka"))) askNotif();
             if (key.equals("ka")) keep(this);
             if (key.equals("dnd") && !isOn) {
