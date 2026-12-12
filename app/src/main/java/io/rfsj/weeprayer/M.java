@@ -102,7 +102,9 @@ public class M extends Activity {
     String pvDubaiYm = "", pvAdiYm = "", pvErr = "";
     boolean pvFetching;
     long pvRetryAt;
-    LinearLayout heroCard, alertCard, l3Card;
+    LinearLayout heroCard, alertCard, l3Row;
+    View l3Divider, l3rRow;                 // l3rRow: the Settings switch for the last-third reminder
+    ImageView l3Bell;
     TextView heroBadge, heroMeta, heroName, heroCountdown, heroSub, heroIqamahPill;
     View heroProgTrack, heroProgFill;
     TextView alertTitle, alertBody, alertAction;
@@ -888,6 +890,46 @@ public class M extends Activity {
             schedCard.addView(r);
         }
 
+        // Last third of the night (optional): after Isha, before tomorrow's Fajr
+        l3Divider = U.divider(this);
+        l3Divider.setVisibility(View.GONE);
+        schedCard.addView(l3Divider);
+        l3Row = new LinearLayout(this);
+        l3Row.setOrientation(LinearLayout.HORIZONTAL);
+        l3Row.setGravity(Gravity.CENTER_VERTICAL);
+        l3Row.setPadding(U.dp(this, 10), U.dp(this, 11), U.dp(this, 12), U.dp(this, 11));
+        l3Row.setVisibility(View.GONE);
+
+        View l3Bar = new View(this);
+        l3Bar.setBackground(U.round(col(5), 0, U.dp(this, 3)));
+        LinearLayout.LayoutParams l3bLp = new LinearLayout.LayoutParams(U.dp(this, 4), U.dp(this, 30));
+        l3bLp.rightMargin = U.dp(this, 12);
+        l3Row.addView(l3Bar, l3bLp);
+        l3Row.addView(U.txt(this, "Last 1/3 of Night", 16f, U.TXT, false), new LinearLayout.LayoutParams(0, -2, 1));
+
+        LinearLayout l3Col = new LinearLayout(this);
+        l3Col.setOrientation(LinearLayout.VERTICAL);
+        l3Col.setGravity(Gravity.END);
+        l3Time = U.txt(this, "", 16f, col(5), true);
+        l3Time.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        l3Left = U.txt(this, "", 11.5f, U.TXT_MUTED, false);
+        l3Left.setPadding(0, U.dp(this, 2), 0, 0);
+        l3Col.addView(l3Time);
+        l3Col.addView(l3Left);
+        l3Row.addView(l3Col);
+
+        l3Bell = new ImageView(this);
+        l3Bell.setPadding(U.dp(this, 10), U.dp(this, 10), U.dp(this, 10), U.dp(this, 10));
+        l3Bell.setBackground(U.ripple(this, 0, 0, 20));
+        l3Bell.setOnClickListener(v -> {
+            boolean next = !on(this, "l3r", false);
+            if (next) askNotif();
+            // the Settings switch writes the pref, reschedules and redraws, so the two cannot disagree
+            ((Switch) ((ViewGroup) l3rRow).getChildAt(1)).setChecked(next);
+        });
+        l3Row.addView(l3Bell, new LinearLayout.LayoutParams(U.dp(this, 40), U.dp(this, 40)));
+        schedCard.addView(l3Row);
+
         tomorrowDivider = U.divider(this);
         tomorrowDivider.setVisibility(View.GONE);
         schedCard.addView(tomorrowDivider);
@@ -903,31 +945,6 @@ public class M extends Activity {
         tomorrowRow.addView(tomorrowTime);
         schedCard.addView(tomorrowRow);
         content.addView(schedCard);
-
-        // 6. Last Third of Night Card (optional)
-        l3Card = U.card(this);
-        l3Card.setOrientation(LinearLayout.HORIZONTAL);
-        l3Card.setGravity(Gravity.CENTER_VERTICAL);
-        l3Card.setPadding(U.dp(this, 16), U.dp(this, 14), U.dp(this, 16), U.dp(this, 14));
-        l3Card.setLayoutParams(U.rowLp(this, 14));
-        l3Card.setVisibility(View.GONE);
-
-        View l3Bar = new View(this);
-        l3Bar.setBackground(U.round(col(5), 0, U.dp(this, 3)));
-        LinearLayout.LayoutParams l3bLp = new LinearLayout.LayoutParams(U.dp(this, 4), U.dp(this, 28));
-        l3bLp.rightMargin = U.dp(this, 12);
-        l3Card.addView(l3Bar, l3bLp);
-
-        LinearLayout l3LeftCol = new LinearLayout(this);
-        l3LeftCol.setOrientation(LinearLayout.VERTICAL);
-        l3LeftCol.addView(U.txt(this, "Last 1/3 of Night", 15f, U.TXT, true));
-        l3Left = U.txt(this, "", 12f, U.TXT_DIM, false);
-        l3LeftCol.addView(l3Left);
-        l3Card.addView(l3LeftCol, new LinearLayout.LayoutParams(0, -2, 1));
-        l3Time = U.txt(this, "", 16f, col(5), true);
-        l3Time.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        l3Card.addView(l3Time);
-        content.addView(l3Card);
 
         // 7. Subtle status footer
         footerText = U.txt(this, "", 12f, U.TXT_MUTED, false);
@@ -982,7 +999,7 @@ public class M extends Activity {
             }
             tomorrowDivider.setVisibility(View.GONE);
             tomorrowRow.setVisibility(View.GONE);
-            l3Card.setVisibility(View.GONE);
+            l3Show(false);
         } else {
             int nx = ph.nextIdx;
             boolean afterIshaToday = (P.at(d, r[5]) <= now);
@@ -1068,7 +1085,7 @@ public class M extends Activity {
 
             boolean showL3 = on(this, "l3", false);
             long q = showL3 ? P.lastThird(l, now) : 0;
-            l3Card.setVisibility(showL3 && q != 0 ? View.VISIBLE : View.GONE);
+            l3Show(showL3 && q != 0);
             if (showL3 && q != 0) {
                 l3Time.setText(fmt(this, P.hm(q)));
                 l3Left.setText(q > now ? "Starts in " + P.left(q - now) : "Tahajjud window active");
@@ -1226,7 +1243,7 @@ public class M extends Activity {
             }
             tomorrowDivider.setVisibility(View.GONE);
             tomorrowRow.setVisibility(View.GONE);
-            l3Card.setVisibility(View.GONE);
+            l3Show(false);
             updateAlertBanner();
             return;
         }
@@ -1302,7 +1319,7 @@ public class M extends Activity {
             if (ty != null && now < t0[0]) q = ty[3] + (t0[0] - ty[3]) * 2 / 3;
             else if (tt != null) q = t0[3] + (tt[0] - t0[3]) * 2 / 3;
         }
-        l3Card.setVisibility(q != 0 ? View.VISIBLE : View.GONE);
+        l3Show(q != 0);
         if (q != 0) {
             l3Time.setText(fmt(this, hmAt(Instant.ofEpochMilli(q).atZone(z))));
             l3Left.setText(q > now ? "Starts in " + P.left(q - now) : "Tahajjud window active");
@@ -1327,6 +1344,12 @@ public class M extends Activity {
         return t;
     }
 
+    /** Shows or hides the last-third row and the line above it. */
+    void l3Show(boolean v) {
+        l3Row.setVisibility(v ? View.VISIBLE : View.GONE);
+        l3Divider.setVisibility(v ? View.VISIBLE : View.GONE);
+    }
+
     /**
      * The bell on each prayer row: on rings that prayer's reminders (as far as the global switches allow), off
      * mutes them. Not shown while previewing the other location (look only) or when both reminders are off.
@@ -1340,6 +1363,11 @@ public class M extends Activity {
             pBells[i].setColorFilter(ring ? U.ACCENT_TXT : U.TXT_MUTED);
             pBells[i].setContentDescription(P.N[i] + (ring ? " reminders on" : " reminders off"));
         }
+        boolean l3 = on(this, "l3r", false);       // the last third has its own switch, not the global ones
+        l3Bell.setVisibility(show ? View.VISIBLE : View.GONE);
+        l3Bell.setImageResource(l3 ? R.drawable.ic_bell : R.drawable.ic_bell_off);
+        l3Bell.setColorFilter(l3 ? U.ACCENT_TXT : U.TXT_MUTED);
+        l3Bell.setContentDescription("Last third of the night reminder " + (l3 ? "on" : "off"));
     }
 
     /** Timetable lines for a location that is not the active one. Adirampattinam is built in; Dubai is fetched. */
@@ -1562,7 +1590,8 @@ public class M extends Activity {
         leadRow = stepperRow("lead", 20, 1, 180, "Countdown lead time", "Minutes before each azaan");
         preCard.addView(leadRow);
         preCard.addView(U.divider(this));
-        preCard.addView(switchRow("l3r", false, "Last 1/3 of night reminder", "Countdown and reminder for the last third"));
+        l3rRow = switchRow("l3r", false, "Last 1/3 of night reminder", "Countdown and reminder for the last third");
+        preCard.addView(l3rRow);
         f.addView(preCard);
 
         // 4. Iqamah
