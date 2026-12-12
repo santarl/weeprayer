@@ -39,13 +39,22 @@ something needs the maintainer's approval first.
   comments.
 - Do not squash everything into one commit.
 
-## 4. Keep it small
+## 4. Say everything you changed
+
+Describe every change in the commit message and the PR, including the small
+ones: colours, icons, strings, renames, notification names, defaults,
+permissions. An unmentioned change is treated as a defect, whatever the
+reason, and will be reverted. Do not bundle unrelated changes; if you spot
+something else worth changing, give it its own commit and say so. Read your
+own diff before you push.
+
+## 5. Keep it small
 
 The APK is a few tens of KB. Use what Android and Java already provide instead
 of rewriting it, and do not add libraries, fonts or images. If your change
 makes the APK bigger, say by how much in the PR.
 
-## 5. Opening the PR
+## 6. Opening the PR
 
 - Branch from and target **`staging`**, not `main`. The maintainer promotes
   `staging` to `main`.
