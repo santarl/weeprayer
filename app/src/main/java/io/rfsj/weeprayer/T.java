@@ -50,13 +50,13 @@ public class T extends BroadcastReceiver {
                 else M.cancelNote(c);
                 if (!third && M.clockTimer(c) && M.on(c, "ip", false) && iqAt - now >= 10000)
                     M.timer(c, n + " Iqamah", (int) ((iqAt - now) / 1000), 2);
-                if (fresh && !M.clockTimer(c) && (third ? M.on(c, "l3r", false) : M.on(c, "az", true)))
+                if (fresh && !M.clockTimer(c) && (third ? M.on(c, "l3r", false) : M.on(c, "az", true) && M.prayerOn(c, p)))
                     M.alert(c, third ? "Last third of the night" : n + " Azaan",
                             third ? "It has started" : "Iqamah at " + M.fmt(c, P.hm(iqAt)), M.col(p),
                             M.rings(c, "azr"), third ? 30000 : iqAt - now);
             } else if (k == 4) {
                 long left = iqAt - now;
-                if (fresh && left > 0 && M.beforeIq(c) > 0)
+                if (fresh && left > 0 && M.beforeIq(c) > 0 && M.prayerOn(c, p))
                     M.alert(c, n + " Iqamah in " + Math.max(1, Math.round(left / 60000f)) + " min",
                             "Iqamah at " + M.fmt(c, P.hm(iqAt)), M.col(p), M.rings(c, "rir"), left);
             } else if (k == 5) {

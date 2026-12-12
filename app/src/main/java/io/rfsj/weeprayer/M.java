@@ -163,6 +163,9 @@ public class M extends Activity {
     /** Minutes of warning before iqamah, or 0 when that reminder is switched off. */
     static int beforeIq(Context c) { return on(c, "ri", true) ? val(c, "rim", 5, 1, 60) : 0; }
 
+    /** Whether the reminders (at azaan, before iqamah) are on for prayer i (0-4). A bit mask in "pm": all five are on until one is turned off. */
+    static boolean prayerOn(Context c, int i) { return (sp(c).getInt("pm", 31) >> i & 1) == 1; }
+
     static int col(int idx) { return COL[Math.max(0, Math.min(5, idx))]; }
 
     static YearMonth ym() { return YearMonth.now(P.Z); }
@@ -275,7 +278,8 @@ public class M extends Activity {
         Intent i = new Intent(c, T.class).setAction(EVT)
                 .putExtra("k", kind).putExtra("n", name).putExtra("t", target).putExtra("p", idx).putExtra("e", at);
         PendingIntent pi = PendingIntent.getBroadcast(c, 0, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        boolean rings = (kind == 1 && !clockTimer(c) && on(c, idx == 5 ? "l3r" : "az", idx != 5)) || (kind == 4 && beforeIq(c) > 0);
+        boolean rings = (kind == 1 && !clockTimer(c) && on(c, idx == 5 ? "l3r" : "az", idx != 5) && (idx == 5 || prayerOn(c, idx)))
+                || (kind == 4 && beforeIq(c) > 0 && prayerOn(c, idx));
         AlarmManager am = c.getSystemService(AlarmManager.class);
         if (rings && (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()))
             am.setAlarmClock(new AlarmManager.AlarmClockInfo(at, open(c)), pi);
