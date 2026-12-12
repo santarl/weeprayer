@@ -12,7 +12,10 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.Typeface;
+import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Icon;
 import android.media.AudioAttributes;
 import android.net.Uri;
@@ -31,7 +34,6 @@ import android.view.VelocityTracker;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
-import android.view.animation.AccelerateInterpolator;
 import android.view.animation.DecelerateInterpolator;
 import android.widget.EditText;
 import android.widget.FrameLayout;
@@ -99,6 +101,8 @@ public class M extends Activity {
     LinearLayout remCard;                   // dimmed while previewing
     boolean remDimmed;
     boolean swiping;                        // a slide between locations is running
+    BitmapDrawable pvSnap;                  // the other location's screen, parked beside this one while dragging
+    int pvDir;                              // 1: it waits on the right, -1: on the left
     List<String> pvDubai, pvAdi;            // in memory only; never written to the prefs cache
     String pvDubaiYm = "", pvAdiYm = "", pvErr = "";
     boolean pvFetching;
@@ -600,8 +604,9 @@ public class M extends Activity {
 
     /**
      * Watches every touch on the main screen. Until the finger clearly moves sideways nothing is consumed, so
-     * scrolling and taps work as before. Then the screen follows the finger and, on release, either slides on to the
-     * other location (dragged past a third of the width, or flicked) or snaps back.
+     * scrolling and taps work as before. Then the screen follows the finger with the other location's screen right
+     * beside it and, on release, both slide on to the other location (dragged past a third of the width, or flicked)
+     * or back again.
      */
     @Override public boolean dispatchTouchEvent(MotionEvent ev) {
         if (inConf || mainSv == null || swiping) return super.dispatchTouchEvent(ev);
@@ -626,6 +631,7 @@ public class M extends Activity {
                 c.recycle();
                 dragX = ev.getX();
                 dx = 0;
+                peek();
             } else {
                 if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
                     vt.recycle();
@@ -640,16 +646,14 @@ public class M extends Activity {
             vt.recycle();
             vt = null;
             dragging = false;
-            int to = viewIdx() + (dx < 0 ? 1 : -1);
+            boolean toward = dx * pvDir < 0;                // the other screen is on the side the finger is pulling from
             boolean far = Math.abs(dx) > mainSv.getWidth() / 3f;
             boolean flick = Math.abs(vx) > 600 && vx * dx > 0 && Math.abs(dx) > U.dp(this, 30);
-            if (a == MotionEvent.ACTION_UP && to >= 0 && to <= 1 && (far || flick)) go(to);
+            if (a == MotionEvent.ACTION_UP && toward && (far || flick)) go();
             else snapBack();
         } else {
-            int to = viewIdx() + (dx < 0 ? 1 : -1);
-            float t = to < 0 || to > 1 ? dx * 0.25f : dx;   // no location that way: the screen resists
-            mainSv.setTranslationX(t);
-            mainSv.setAlpha(1f - 0.6f * Math.min(1f, Math.abs(t) / mainSv.getWidth()));
+            float w = mainSv.getWidth();
+            place(Math.max(-w, Math.min(w, dx * pvDir < 0 ? dx : dx * 0.25f)));     // nothing on that side: it resists
         }
         return true;
     }
@@ -1093,35 +1097,84 @@ public class M extends Activity {
     }
 
     /**
-     * Swipe: look at another location. The current screen slides out the way the finger went, the other
-     * location's screen slides in from the opposite side. Changes no pref, alarm or widget.
+     * Draws the other location into a bitmap and parks it beside this screen (on the side it will come from), so a
+     * drag shows both. The views are put back as they were in the same step, so nothing flickers and no pref,
+     * alarm or widget is touched.
      */
-    void go(int to) {
-        if (to < 0 || to > 1 || to == viewIdx() || swiping) return;
-        final int dir = to > viewIdx ? 1 : -1;      // 1: finger went left, the screen leaves to the left
-        final float w = mainSv.getWidth();
-        pvRetryAt = 0;
+    void peek() {
+        int from = viewIdx(), to = from == 0 ? 1 : 0, sy = mainSv.getScrollY();
+        int w = mainSv.getWidth(), h = mainSv.getHeight();
+        pvDir = to > from ? 1 : -1;
+        viewIdx = to;
+        draw();
+        mainSv.scrollTo(0, 0);
+        mainSv.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
+        mainSv.layout(mainSv.getLeft(), mainSv.getTop(), mainSv.getRight(), mainSv.getBottom());
+        Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        mainSv.draw(new Canvas(b));
+        viewIdx = from;
+        draw();
+        mainSv.scrollTo(0, sy);
+        pvSnap = new BitmapDrawable(getResources(), b);
+        ((ViewGroup) mainSv.getParent()).getOverlay().add(pvSnap);
+        place(0f);
+    }
+
+    /** Moves this screen by t and keeps the parked screen one width beside it. */
+    void place(float t) {
+        mainSv.setTranslationX(t);
+        moveSnap();
+    }
+
+    void moveSnap() {
+        if (pvSnap == null) return;
+        int w = mainSv.getWidth(), l = mainSv.getLeft() + Math.round(mainSv.getTranslationX()) + pvDir * w;
+        pvSnap.setBounds(l, mainSv.getTop(), l + w, mainSv.getTop() + mainSv.getHeight());
+        ((ViewGroup) mainSv.getParent()).invalidate();
+    }
+
+    /** Takes the parked screen away and puts this one back in place. */
+    void endPeek() {
+        mainSv.setTranslationX(0f);
+        if (pvSnap == null) return;
+        ((ViewGroup) mainSv.getParent()).getOverlay().remove(pvSnap);
+        pvSnap.getBitmap().recycle();
+        pvSnap = null;
+    }
+
+    /** Slides this screen (and the parked one with it) to x, easing out, then runs done. Touches are ignored meanwhile. */
+    void glide(float x, long ms, Runnable done) {
         swiping = true;
-        long out = (long) (140 * (w - Math.abs(mainSv.getTranslationX())) / w);     // less to go if it was already dragged
-        mainSv.animate().translationX(-dir * w).alpha(0.4f).setDuration(Math.max(out, 0))
-                .setInterpolator(new AccelerateInterpolator())
+        mainSv.animate().translationX(x).setDuration(ms)
+                .setInterpolator(new DecelerateInterpolator())
+                .setUpdateListener(a -> moveSnap())
                 .withEndAction(() -> {
-                    viewIdx = to;                   // swap the content while it is off screen
-                    mainSv.scrollTo(0, 0);
-                    draw();
-                    mainSv.setTranslationX(dir * w);
-                    mainSv.animate().translationX(0f).alpha(1f).setDuration(200)
-                            .setInterpolator(new DecelerateInterpolator())
-                            .withEndAction(() -> swiping = false).start();
+                    swiping = false;
+                    done.run();
                 }).start();
     }
 
-    /** A drag that was let go too early: the screen eases back into place and nothing changes. */
+    /**
+     * Swipe: look at another location. Both screens slide on until the other one fills the screen, then the content
+     * is swapped in place. Changes no pref, alarm or widget.
+     */
+    void go() {
+        if (pvSnap == null || swiping) return;
+        final int to = viewIdx() + pvDir;
+        final float w = mainSv.getWidth();
+        pvRetryAt = 0;
+        glide(-pvDir * w, Math.max(0L, (long) (220 * (w - Math.abs(mainSv.getTranslationX())) / w)), () -> {
+            viewIdx = to;
+            mainSv.scrollTo(0, 0);
+            draw();
+            endPeek();                              // same step as the swap: the bitmap gives way to the real screen
+        });
+    }
+
+    /** A drag that was let go too early: both screens ease back and nothing changes. */
     void snapBack() {
-        swiping = true;
-        mainSv.animate().translationX(0f).alpha(1f).setDuration(160)
-                .setInterpolator(new DecelerateInterpolator())
-                .withEndAction(() -> swiping = false).start();
+        glide(0f, 160, this::endPeek);
     }
 
     /** Drops a slide or a drag half way (leaving the app, opening Settings) and puts the screen back in place. */
@@ -1134,8 +1187,7 @@ public class M extends Activity {
         }
         if (mainSv == null) return;
         mainSv.animate().cancel();
-        mainSv.setTranslationX(0f);
-        mainSv.setAlpha(1f);
+        endPeek();
     }
 
     /**
