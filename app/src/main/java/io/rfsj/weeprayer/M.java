@@ -876,7 +876,7 @@ public class M extends Activity {
         schedHdr.setPadding(U.dp(this, 10), 0, U.dp(this, 10), U.dp(this, 10));
         TextView shL = U.txt(this, "TODAY'S TIMETABLE", 11f, U.TXT_MUTED, true);
         shL.setLetterSpacing(0.08f);
-        TextView shR = U.txt(this, "AZAAN  •  IQAMAH", 11f, U.TXT_MUTED, true);
+        TextView shR = U.txt(this, "AZAAN", 11f, U.TXT_MUTED, true);
         shR.setLetterSpacing(0.08f);
         schedHdr.addView(shL, new LinearLayout.LayoutParams(0, -2, 1));
         schedHdr.addView(shR);
@@ -1004,9 +1004,9 @@ public class M extends Activity {
         footerText.setOnClickListener(v -> showConfig(true));
         content.addView(footerText);
 
-        ScrollView sv = new ScrollView(this);
+        ScrollView sv = new U.FitScroll(this);
         sv.setFillViewport(true);
-        sv.addView(content);
+        ((U.FitScroll) sv).fit.addView(content);
         mainSv = sv;
         root.addView(sv, new LinearLayout.LayoutParams(-1, -1));
 

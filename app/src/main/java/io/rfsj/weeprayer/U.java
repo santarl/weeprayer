@@ -94,6 +94,48 @@ final class U {
         TXT = p[7]; TXT_DIM = p[8]; TXT_MUTED = p[9];
     }
 
+    /** Shrinks its content to fit the screen height. If that would take it below 80%, it stays full size and scrolls. */
+    static class FitScroll extends android.widget.ScrollView {
+        final Fit fit;
+        FitScroll(Context c) { super(c); fit = new Fit(c); addView(fit); }
+
+        @Override protected void onMeasure(int ws, int hs) {
+            fit.avail = MeasureSpec.getSize(hs) - getPaddingTop() - getPaddingBottom();
+            super.onMeasure(ws, hs);
+        }
+    }
+
+    static class Fit extends ViewGroup {
+        int avail;
+        private float s = 1;
+        Fit(Context c) { super(c); }
+
+        private int measureAt(int w) {
+            View v = getChildAt(0);
+            v.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED);
+            return v.getMeasuredHeight();
+        }
+
+        @Override protected void onMeasure(int ws, int hs) {
+            int w = MeasureSpec.getSize(ws), h = measureAt(w);
+            s = h > avail && avail >= h * 0.8f ? avail / (float) h : 1;
+            if (s < 1) { // wider before scaling, so it still spans the screen afterwards
+                h = measureAt(Math.round(w / s));
+                s = Math.min(s, avail / (float) h);
+            }
+            setMeasuredDimension(w, (int) (h * s));
+        }
+
+        @Override protected void onLayout(boolean ch, int l, int t, int r, int b) {
+            View v = getChildAt(0);
+            v.setPivotX(0);
+            v.setPivotY(0);
+            v.setScaleX(s);
+            v.setScaleY(s);
+            v.layout(0, 0, v.getMeasuredWidth(), v.getMeasuredHeight());
+        }
+    }
+
     /** Lays children out left to right and wraps them onto new lines. */
     static class Flow extends ViewGroup {
         private final int gap;
