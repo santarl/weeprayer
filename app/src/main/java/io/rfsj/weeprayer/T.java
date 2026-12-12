@@ -3,11 +3,9 @@ package io.rfsj.weeprayer;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.os.PowerManager;
 
 public class T extends BroadcastReceiver {
-    /** A reminder delivered later than this (inexact alarms, phone asleep) updates silently instead of ringing. */
-    private static final long STALE = 10 * 60000L;
-
     @Override public void onReceive(final Context c, Intent i) {
         M.loc(c);
         String a = i.getAction();
@@ -15,8 +13,8 @@ public class T extends BroadcastReceiver {
         if (M.DISMISS.equals(a)) { M.dismissTimers(c); return; }
         if (M.TEST.equals(a)) { M.cancelNote(c); M.alert(c, "Test reminder", "Your before-iqamah reminder sounds like this", M.col(2), M.rings(c, "rir"), 30000); return; }
         if (M.MINUTE.equals(a)) { W.render(c); return; }
-        long key = 0;
-        if (M.EVT.equals(a)) {
+
+        if (M.EVT_RING.equals(a) || M.EVT.equals(a)) {
             int k = i.getIntExtra("k", 2);
             if (k == 2) {
                 final PendingResult r = goAsync();
@@ -30,15 +28,21 @@ public class T extends BroadcastReceiver {
             boolean third = p == 5;
             long target = i.getLongExtra("t", 0), now = System.currentTimeMillis();
             long fireAt = i.getLongExtra("e", now);
-            boolean fresh = now - fireAt < STALE;
-            key = P.key(fireAt, k);
+            long key = P.key(fireAt, k);
             long iqAt = third ? 0 : target + M.iq(c, p) * 60000L;
+            boolean fresh = (now - fireAt < M.STALE) || (k == 1 && !third && now < iqAt);
+
+            if (M.EVT_RING.equals(a)) {
+                c.getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "weeprayer:ring_rx").acquire(15000);
+                M.sp(c).edit().putLong("rk", key).commit();
+                M.scheduleRing(c);
+            }
+
             if (k == 0) {
                 long left = target - now;
                 if (left >= 10000) {
                     if (M.clockTimer(c)) {
                         M.timer(c, n, (int) (left / 1000), 1);
-                        // Clock apps that keep counting up after zero: clear it once the iqamah window ends
                         if (M.on(c, "dt", true)) M.armDismiss(c, 2, target + (third ? 10 : M.iq(c, p)) * 60000L + 2500);
                     }
                     if (third || M.on(c, "np", true))
@@ -66,8 +70,17 @@ public class T extends BroadcastReceiver {
             } else if (k == 7) {
                 M.dndOff(c);
             }
+
+            if (M.EVT_RING.equals(a)) {
+                M.dndOff(c);
+                W.all(c);
+                M.keep(c);
+            } else {
+                M.afterSilent(c, key);
+            }
+            return;
         }
-        if (key != 0) M.after(c, key);
-        else M.after(c);
+
+        M.after(c);
     }
 }
