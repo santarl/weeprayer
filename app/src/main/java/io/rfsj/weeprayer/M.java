@@ -25,10 +25,11 @@ import android.text.Editable;
 import android.text.InputType;
 import android.text.TextWatcher;
 import android.util.TypedValue;
-import android.view.GestureDetector;
 import android.view.Gravity;
 import android.view.MotionEvent;
+import android.view.VelocityTracker;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.animation.AccelerateInterpolator;
 import android.view.animation.DecelerateInterpolator;
@@ -92,7 +93,9 @@ public class M extends Activity {
     static final String[] LOC_NAME = {"Dubai", "Adirampattinam"}, LOC_ABBR = {"GST", "IST"}, LOC_ZONE = {"Asia/Dubai", "Asia/Kolkata"};
     int viewIdx = -1;                       // which location the main screen is showing (-1: the active one)
     ScrollView mainSv;
-    GestureDetector swipe;
+    VelocityTracker vt;                     // follows the finger while a sideways drag is tracked
+    float dragX, dragY;                     // where the drag started
+    boolean dragging;                       // the screen is following the finger
     LinearLayout remCard;                   // dimmed while previewing
     boolean remDimmed;
     boolean swiping;                        // a slide between locations is running
@@ -595,10 +598,60 @@ public class M extends Activity {
         }
     }
 
-    /** Watches every touch on the main screen for a sideways swipe, without consuming it: scrolling and taps work as before. */
+    /**
+     * Watches every touch on the main screen. Until the finger clearly moves sideways nothing is consumed, so
+     * scrolling and taps work as before. Then the screen follows the finger and, on release, either slides on to the
+     * other location (dragged past a third of the width, or flicked) or snaps back.
+     */
     @Override public boolean dispatchTouchEvent(MotionEvent ev) {
-        if (!inConf && swipe != null) swipe.onTouchEvent(ev);
-        return super.dispatchTouchEvent(ev);
+        if (inConf || mainSv == null || swiping) return super.dispatchTouchEvent(ev);
+        int a = ev.getActionMasked();
+        if (a == MotionEvent.ACTION_DOWN) {
+            dragX = ev.getX();
+            dragY = ev.getY();
+            dragging = false;
+            if (vt != null) vt.recycle();
+            vt = VelocityTracker.obtain();
+        }
+        if (vt == null) return super.dispatchTouchEvent(ev);
+        vt.addMovement(ev);
+        float dx = ev.getX() - dragX, dy = ev.getY() - dragY;
+        if (!dragging) {
+            int slop = ViewConfiguration.get(this).getScaledTouchSlop();
+            if (a == MotionEvent.ACTION_MOVE && Math.abs(dx) > slop && Math.abs(dx) > 2 * Math.abs(dy)) {
+                dragging = true;
+                MotionEvent c = MotionEvent.obtain(ev);     // the views under the finger drop the touch: no tap, no scroll
+                c.setAction(MotionEvent.ACTION_CANCEL);
+                super.dispatchTouchEvent(c);
+                c.recycle();
+                dragX = ev.getX();
+                dx = 0;
+            } else {
+                if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
+                    vt.recycle();
+                    vt = null;
+                }
+                return super.dispatchTouchEvent(ev);
+            }
+        }
+        if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
+            vt.computeCurrentVelocity(1000);
+            float vx = vt.getXVelocity();
+            vt.recycle();
+            vt = null;
+            dragging = false;
+            int to = viewIdx() + (dx < 0 ? 1 : -1);
+            boolean far = Math.abs(dx) > mainSv.getWidth() / 3f;
+            boolean flick = Math.abs(vx) > 600 && vx * dx > 0 && Math.abs(dx) > U.dp(this, 30);
+            if (a == MotionEvent.ACTION_UP && to >= 0 && to <= 1 && (far || flick)) go(to);
+            else snapBack();
+        } else {
+            int to = viewIdx() + (dx < 0 ? 1 : -1);
+            float t = to < 0 || to > 1 ? dx * 0.25f : dx;   // no location that way: the screen resists
+            mainSv.setTranslationX(t);
+            mainSv.setAlpha(1f - 0.6f * Math.min(1f, Math.abs(t) / mainSv.getWidth()));
+        }
+        return true;
     }
 
     @Override protected void onPause() {
@@ -887,15 +940,6 @@ public class M extends Activity {
         sv.setFillViewport(true);
         sv.addView(content);
         mainSv = sv;
-        swipe = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
-            @Override public boolean onFling(MotionEvent a, MotionEvent b, float vx, float vy) {
-                if (a == null || b == null) return false;
-                float dx = b.getX() - a.getX(), dy = b.getY() - a.getY();
-                if (Math.abs(dx) < U.dp(M.this, 70) || Math.abs(dx) < 2 * Math.abs(dy) || Math.abs(vx) < 600) return false;
-                go(viewIdx() + (dx < 0 ? 1 : -1));
-                return true;
-            }
-        });
         root.addView(sv, new LinearLayout.LayoutParams(-1, -1));
 
         applyInsets(root);
@@ -1058,7 +1102,8 @@ public class M extends Activity {
         final float w = mainSv.getWidth();
         pvRetryAt = 0;
         swiping = true;
-        mainSv.animate().translationX(-dir * w).alpha(0.4f).setDuration(140)
+        long out = (long) (140 * (w - Math.abs(mainSv.getTranslationX())) / w);     // less to go if it was already dragged
+        mainSv.animate().translationX(-dir * w).alpha(0.4f).setDuration(Math.max(out, 0))
                 .setInterpolator(new AccelerateInterpolator())
                 .withEndAction(() -> {
                     viewIdx = to;                   // swap the content while it is off screen
@@ -1071,9 +1116,22 @@ public class M extends Activity {
                 }).start();
     }
 
-    /** Drops a slide half way (leaving the app, opening Settings) and puts the screen back in place. */
+    /** A drag that was let go too early: the screen eases back into place and nothing changes. */
+    void snapBack() {
+        swiping = true;
+        mainSv.animate().translationX(0f).alpha(1f).setDuration(160)
+                .setInterpolator(new DecelerateInterpolator())
+                .withEndAction(() -> swiping = false).start();
+    }
+
+    /** Drops a slide or a drag half way (leaving the app, opening Settings) and puts the screen back in place. */
     void stopSwipeAnim() {
         swiping = false;
+        dragging = false;
+        if (vt != null) {
+            vt.recycle();
+            vt = null;
+        }
         if (mainSv == null) return;
         mainSv.animate().cancel();
         mainSv.setTranslationX(0f);
