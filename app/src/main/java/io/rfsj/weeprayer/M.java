@@ -1181,7 +1181,7 @@ public class M extends Activity {
 
                 pAzaan[i].setText(fmt(this, r[i + 1]));
                 pAzaan[i].setTextColor(isNext ? col(i) : U.TXT);
-                pIqamah[i].setText("Iqamah " + fmt(this, P.addMinutesHm(r[i + 1], iq(this, i))));
+                pIqamah[i].setVisibility(View.GONE); // the big card already shows iqamah
             }
 
             String[] tom = P.row(l, d.plusDays(1));
@@ -1416,6 +1416,7 @@ public class M extends Activity {
             pAzaan[i].setText(fmt(this, r[i + 1]));
             pAzaan[i].setTextColor(isNext ? col(i) : U.TXT);
             pIqamah[i].setText(yours(t0[i], z, me));       // where home shows the iqamah time
+            pIqamah[i].setVisibility(View.VISIBLE);
         }
 
         boolean showTom = afterIsha && tt != null;
