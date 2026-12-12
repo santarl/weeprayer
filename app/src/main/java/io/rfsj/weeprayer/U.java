@@ -27,20 +27,60 @@ final class U {
     static int ACCENT_TXT = 0xFF34D399;
     static boolean term;
 
-    /** App style: false = the default emerald look, true = black, monospace and phosphor green. Colours are re-read on every screen build. */
-    static void theme(boolean t) {
-        term = t;
-        BG = t ? 0xFF000000 : 0xFF0A0F14;
-        CARD = t ? 0xFF000000 : 0xFF131B24;
-        CARD_HI = t ? 0xFF1A1A1A : 0xFF1A2633;
-        STROKE = t ? 0xFF3A3A3A : 0xFF22303D;
-        DIVIDER = t ? 0xFF262626 : 0xFF1C2733;
-        ACCENT = t ? 0xFF4ADE80 : 0xFF10B981;
-        ACCENT_SOFT = t ? 0x264ADE80 : 0x2610B981;
-        ACCENT_TXT = t ? 0xFF86EFAC : 0xFF34D399;
-        TXT = t ? 0xFFFFFFFF : 0xFFF1F5F9;
-        TXT_DIM = t ? 0xFFA3A3A3 : 0xFF94A3B8;
-        TXT_MUTED = t ? 0xFF737373 : 0xFF64748B;
+    /** Order: BG, CARD, CARD_HI, STROKE, DIVIDER, ACCENT, ACCENT_TXT, TXT, TXT_DIM, TXT_MUTED. Index 0 is the default, 1 the plain monospace Terminal. */
+    static final String[] THEME = {"Midnight", "Terminal", "Monokai", "Dracula", "Nord", "Solarized", "Gruvbox", "Tokyo Night",
+            "One Dark", "Catppuccin", "GitHub Dark", "Ros\u00E9 Pine"};
+    static final int[][] PAL = {
+            {0xFF0A0F14, 0xFF131B24, 0xFF1A2633, 0xFF22303D, 0xFF1C2733, 0xFF10B981, 0xFF34D399, 0xFFF1F5F9, 0xFF94A3B8, 0xFF64748B},
+            {0xFF000000, 0xFF000000, 0xFF1A1A1A, 0xFF3A3A3A, 0xFF262626, 0xFF4ADE80, 0xFF86EFAC, 0xFFFFFFFF, 0xFFA3A3A3, 0xFF737373},
+            {0xFF272822, 0xFF2F302A, 0xFF3E3D32, 0xFF49483E, 0xFF3A3A31, 0xFFA6E22E, 0xFFA6E22E, 0xFFF8F8F2, 0xFFB4B09A, 0xFF75715E},
+            {0xFF282A36, 0xFF21222C, 0xFF343746, 0xFF44475A, 0xFF383A4A, 0xFFBD93F9, 0xFFBD93F9, 0xFFF8F8F2, 0xFFA9B0D6, 0xFF6272A4},
+            {0xFF2E3440, 0xFF3B4252, 0xFF434C5E, 0xFF4C566A, 0xFF434C5E, 0xFF88C0D0, 0xFF88C0D0, 0xFFECEFF4, 0xFFD8DEE9, 0xFF7B88A1},
+            {0xFF002B36, 0xFF073642, 0xFF0E4452, 0xFF174955, 0xFF0F3D49, 0xFF2AA198, 0xFF3CC4B8, 0xFFEEE8D5, 0xFF93A1A1, 0xFF657B83},
+            {0xFF282828, 0xFF32302F, 0xFF3C3836, 0xFF504945, 0xFF3C3836, 0xFFFABD2F, 0xFFFABD2F, 0xFFEBDBB2, 0xFFBDAE93, 0xFF928374},
+            {0xFF1A1B26, 0xFF24283B, 0xFF2F334D, 0xFF3B4261, 0xFF2A2E44, 0xFF7AA2F7, 0xFF7AA2F7, 0xFFC0CAF5, 0xFF9AA5CE, 0xFF565F89},
+            {0xFF282C34, 0xFF21252B, 0xFF2C313C, 0xFF3E4451, 0xFF353B45, 0xFF61AFEF, 0xFF61AFEF, 0xFFDCDFE4, 0xFFABB2BF, 0xFF7F848E},
+            {0xFF1E1E2E, 0xFF181825, 0xFF313244, 0xFF45475A, 0xFF2A2B3C, 0xFFCBA6F7, 0xFFCBA6F7, 0xFFCDD6F4, 0xFFA6ADC8, 0xFF6C7086},
+            {0xFF0D1117, 0xFF161B22, 0xFF21262D, 0xFF30363D, 0xFF21262D, 0xFF58A6FF, 0xFF58A6FF, 0xFFE6EDF3, 0xFF8B949E, 0xFF6E7681},
+            {0xFF191724, 0xFF1F1D2E, 0xFF26233A, 0xFF403D52, 0xFF2A273F, 0xFFC4A7E7, 0xFFEBBCBA, 0xFFE0DEF4, 0xFF908CAA, 0xFF6E6A86},
+    };
+
+    static void theme(int i) {
+        int[] p = PAL[Math.max(0, Math.min(PAL.length - 1, i))];
+        term = i == 1;
+        BG = p[0]; CARD = p[1]; CARD_HI = p[2]; STROKE = p[3]; DIVIDER = p[4];
+        ACCENT = p[5]; ACCENT_SOFT = (p[5] & 0xFFFFFF) | 0x26000000; ACCENT_TXT = p[6];
+        TXT = p[7]; TXT_DIM = p[8]; TXT_MUTED = p[9];
+    }
+
+    /** Lays children out left to right and wraps them onto new lines. */
+    static class Flow extends ViewGroup {
+        private final int gap;
+        Flow(Context c) { super(c); gap = dp(c, 8); }
+
+        @Override protected void onMeasure(int ws, int hs) {
+            int max = MeasureSpec.getSize(ws), x = 0, y = 0, rh = 0;
+            for (int i = 0; i < getChildCount(); i++) {
+                View v = getChildAt(i);
+                v.measure(MeasureSpec.makeMeasureSpec(max, MeasureSpec.AT_MOST), MeasureSpec.UNSPECIFIED);
+                if (x > 0 && x + v.getMeasuredWidth() > max) { x = 0; y += rh + gap; rh = 0; }
+                x += v.getMeasuredWidth() + gap;
+                rh = Math.max(rh, v.getMeasuredHeight());
+            }
+            setMeasuredDimension(max, y + rh);
+        }
+
+        @Override protected void onLayout(boolean ch, int l, int t, int r, int b) {
+            int max = r - l, x = 0, y = 0, rh = 0;
+            for (int i = 0; i < getChildCount(); i++) {
+                View v = getChildAt(i);
+                int w = v.getMeasuredWidth(), h = v.getMeasuredHeight();
+                if (x > 0 && x + w > max) { x = 0; y += rh + gap; rh = 0; }
+                v.layout(x, y, x + w, y + h);
+                x += w + gap;
+                rh = Math.max(rh, h);
+            }
+        }
     }
 
     static Typeface font(boolean bold) {

@@ -89,6 +89,7 @@ public class M extends Activity {
     // Main screen views
     View mainV, confV;
     boolean inConf;
+    ScrollView cfgSv;
     /** Settings sections the person has opened; everything else starts collapsed, also after the screen is rebuilt. */
     final java.util.Set<String> openSecs = new java.util.HashSet<>();
     TextView hdrLoc, hdrDate, hdrJumuah, hdrDots;
@@ -145,7 +146,7 @@ public class M extends Activity {
     static boolean adi(Context c) { return on(c, "adi", false); }
 
     /** Sets the time zone for the chosen location. Called at every entry point. */
-    static void loc(Context c) { U.theme(on(c, "ath", false)); P.Z = ZoneId.of(adi(c) ? "Asia/Kolkata" : "Asia/Dubai"); }
+    static void loc(Context c) { U.theme(val(c, "athm", 0, 0, U.PAL.length - 1)); P.Z = ZoneId.of(adi(c) ? "Asia/Kolkata" : "Asia/Dubai"); }
 
     static int iqDef(Context c, int i) { return adi(c) ? IQ_ADI[Math.max(0, Math.min(4, i))] : 10; }
 
@@ -1715,7 +1716,7 @@ public class M extends Activity {
         // 5b. Appearance
         f.addView(U.sectionLabel(this, "Appearance"));
         LinearLayout apCard = U.card(this);
-        apCard.addView(segmentedRow("ath", false, "App style", "Terminal", "Midnight"));
+        apCard.addView(themeRow("athm", "App theme"));
         f.addView(apCard);
 
         // 6. Home Screen Widget
@@ -1833,11 +1834,70 @@ public class M extends Activity {
 
         collapsible(f);
         ScrollView sv = new ScrollView(this);
+        cfgSv = sv;
         sv.addView(f);
         outer.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
 
         applyInsets(outer);
         return outer;
+    }
+
+    /** Rebuilds both screens in the new colours and stays in Settings, at the same scroll position. */
+    void themeChanged() {
+        loc(this);
+        getWindow().setStatusBarColor(U.BG);
+        getWindow().setNavigationBarColor(U.BG);
+        final int y = cfgSv != null ? cfgSv.getScrollY() : 0;
+        mainV.removeCallbacks(tick);
+        mainV = U.term ? buildTerm() : buildMain();
+        confV = buildConfig();
+        showConfig(true);
+        mainV.postDelayed(tick, 1000);
+        confV.post(() -> cfgSv.scrollTo(0, y));
+    }
+
+    /** The selected theme and a "More" pill; More reveals three more at a time and moves itself to the end. Rebuilding the screen resets it. */
+    View themeRow(final String key, String label) {
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.VERTICAL);
+        r.setPadding(U.dp(this, 16), U.dp(this, 13), U.dp(this, 16), U.dp(this, 14));
+        r.addView(U.txt(this, label, 14.5f, U.TXT, false));
+        final U.Flow fl = new U.Flow(this);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = U.dp(this, 10);
+        r.addView(fl, lp);
+        final int cur = val(this, key, 0, 0, U.PAL.length - 1);
+        final int[] shown = {0};
+        new Runnable() {
+            @Override public void run() {
+                fl.removeAllViews();
+                fl.addView(themePill(key, cur, cur));
+                int n = 0;
+                for (int i = 0; i < U.PAL.length && n < shown[0]; i++) if (i != cur) { fl.addView(themePill(key, i, cur)); n++; }
+                if (shown[0] < U.PAL.length - 1) {
+                    TextView more = U.txt(M.this, "More \u203A", 12.5f, U.TXT_DIM, true);
+                    more.setPadding(U.dp(M.this, 12), U.dp(M.this, 7), U.dp(M.this, 12), U.dp(M.this, 7));
+                    more.setBackground(U.round(0, U.STROKE, U.dp(M.this, 99)));
+                    more.setOnClickListener(v -> { shown[0] += 3; run(); });
+                    fl.addView(more);
+                }
+            }
+        }.run();
+        return r;
+    }
+
+    TextView themePill(final String key, final int i, int cur) {
+        final boolean sel = i == cur;
+        TextView t = U.txt(this, U.THEME[i], 12.5f, sel ? 0xFF06281E : U.PAL[i][6], true);
+        t.setPadding(U.dp(this, 12), U.dp(this, 7), U.dp(this, 12), U.dp(this, 7));
+        t.setBackground(U.round(sel ? U.PAL[i][5] : U.CARD_HI, sel ? 0 : U.STROKE, U.dp(this, 99)));
+        t.setOnClickListener(v -> {
+            if (sel) return;
+            sp(this).edit().putInt(key, i).apply();
+            W.all(this);
+            themeChanged();
+        });
+        return t;
     }
 
     /** Turns each section label into a tap target that shows or hides the cards under it. */
@@ -1989,7 +2049,6 @@ public class M extends Activity {
 
     /** The timer type changes what gets scheduled and which rows apply. */
     void changed(String key) {
-        if (key.equals("ath")) { recreate(); return; }
         if (!key.equals("tmr")) return;
         gates();
         if (!inConf) { after(this); draw(); }
