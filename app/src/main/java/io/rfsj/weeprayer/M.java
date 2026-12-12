@@ -39,7 +39,6 @@ import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.NumberPicker;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
@@ -58,10 +57,8 @@ import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 
 public class M extends Activity {
     // published by the "times" workflow (see scripts/scrape.py); the repo must be public
@@ -98,8 +95,6 @@ public class M extends Activity {
     VelocityTracker vt;                     // follows the finger while a sideways drag is tracked
     float dragX, dragY;                     // where the drag started
     boolean dragging;                       // the screen is following the finger
-    LinearLayout remCard;                   // dimmed while previewing
-    boolean remDimmed;
     boolean swiping;                        // a slide between locations is running
     BitmapDrawable pvSnap;                  // the other location's screen, parked beside this one while dragging
     int pvDir;                              // 1: it waits on the right, -1: on the left
@@ -119,16 +114,11 @@ public class M extends Activity {
     LinearLayout tomorrowRow;
     TextView tomorrowTime, l3Time, l3Left, footerText;
 
-    // Reminder card on the main screen
-    View riChipsRow, azSoundRow, riSoundRow;
-    /** The main-screen switches by pref key, so Settings can keep them in step. */
-    final Map<String, Switch> swByKey = new HashMap<>();
+    // Reminder rows in Settings
+    View azSoundRow, riSoundRow, rimRow;
     /** Settings controls that must redraw from the prefs when Settings opens. */
     final List<Runnable> repaints = new ArrayList<>();
     boolean setupAfterNotif, awaitingBattery;
-    TextView[] riChips = new TextView[4];
-    static final int[] RI_PRESETS = {5, 10, 15};
-    int paintedChips;
 
     // Config screen views & dynamic rows
     View leadRow, dndbRow, dndaRow, kaBtn, dtRow, ipRow;
@@ -914,19 +904,6 @@ public class M extends Activity {
         schedCard.addView(tomorrowRow);
         content.addView(schedCard);
 
-        // 5. Reminders Card
-        remCard = U.card(this);
-        remCard.setLayoutParams(U.rowLp(this, 14));
-        TextView remHdr = U.txt(this, "REMINDERS", 11f, U.TXT_MUTED, true);
-        remHdr.setLetterSpacing(0.08f);
-        remHdr.setPadding(U.dp(this, 16), U.dp(this, 14), U.dp(this, 16), 0);
-        remCard.addView(remHdr);
-        remCard.addView(switchRow("az", true, "At Azaan time", "Sounds when each azaan begins"));
-        remCard.addView(switchRow("ri", true, "Before Iqamah", "Warns you before the jama'ah starts"));
-        riChipsRow = riChipRow();
-        remCard.addView(riChipsRow);
-        content.addView(remCard);
-
         // 6. Last Third of Night Card (optional)
         l3Card = U.card(this);
         l3Card.setOrientation(LinearLayout.HORIZONTAL);
@@ -973,7 +950,6 @@ public class M extends Activity {
         loc(this);
         hdrDots.setText(viewIdx() == 0 ? "● ○" : "○ ●");
         if (viewIdx() != actIdx()) { drawOther(); return; }
-        remDim(false);
         paintBells(true);
         boolean isAdi = adi(this);
         List<String> l = lines(this);
@@ -1104,7 +1080,6 @@ public class M extends Activity {
         String srcTxt = isAdi ? "Siddiq Palli Timetable" : "Khaleej Times";
         footerText.setText(preTxt + "  •  " + dndTxt + "\n" + srcTxt + " • Tap to configure");
 
-        paintChips();
         updateAlertBanner();
     }
 
@@ -1223,7 +1198,6 @@ public class M extends Activity {
         List<String> l = previewLines(vi, d);
         String[] r = P.row(l, d), tom = P.row(l, d.plusDays(1)), yes = P.row(l, d.minusDays(1));
 
-        remDim(true);
         paintBells(false);
         hdrLoc.setText(LOC_NAME[vi] + "  \u2022  " + LOC_ABBR[vi] + "  \u2022  PREVIEW");
         hdrDate.setText(d.format(DATE_FMT));
@@ -1253,7 +1227,6 @@ public class M extends Activity {
             tomorrowDivider.setVisibility(View.GONE);
             tomorrowRow.setVisibility(View.GONE);
             l3Card.setVisibility(View.GONE);
-            paintChips();
             updateAlertBanner();
             return;
         }
@@ -1334,7 +1307,6 @@ public class M extends Activity {
             l3Time.setText(fmt(this, hmAt(Instant.ofEpochMilli(q).atZone(z))));
             l3Left.setText(q > now ? "Starts in " + P.left(q - now) : "Tahajjud window active");
         }
-        paintChips();
         updateAlertBanner();
     }
 
@@ -1368,14 +1340,6 @@ public class M extends Activity {
             pBells[i].setColorFilter(ring ? U.ACCENT_TXT : U.TXT_MUTED);
             pBells[i].setContentDescription(P.N[i] + (ring ? " reminders on" : " reminders off"));
         }
-    }
-
-    /** Grey the reminder card while previewing, so nothing there is mistaken for the previewed location's. */
-    void remDim(boolean dim) {
-        if (dim == remDimmed) return;
-        remDimmed = dim;
-        en(remCard, !dim);
-        if (!dim) paintedChips = Integer.MIN_VALUE;   // let paintChips decide the chips' state again
     }
 
     /** Timetable lines for a location that is not the active one. Adirampattinam is built in; Dubai is fetched. */
@@ -1563,7 +1527,10 @@ public class M extends Activity {
         sndCard.addView(U.divider(this));
         riSoundRow = triRow("ri", "rir", "Before Iqamah");
         sndCard.addView(riSoundRow);
-        TextView sndHint = U.txt(this, "Off turns that reminder off, the same as its switch on the main screen. "
+        sndCard.addView(U.divider(this));
+        rimRow = stepperRow("rim", 5, 1, 60, "Minutes before Iqamah", "The reminder comes at azaan time if the iqamah gap is shorter");
+        sndCard.addView(rimRow);
+        TextView sndHint = U.txt(this, "Off turns that reminder off for every prayer. The bell beside each prayer on the main screen turns it off for just that prayer. "
                 + "Notification plays one notification sound. "
                 + "Alarm rings on the alarm volume until you tap Stop (30 seconds at most, sound only — no vibration).", 12f, U.TXT_DIM, false);
         sndHint.setPadding(U.dp(this, 16), 0, U.dp(this, 16), U.dp(this, 13));
@@ -1846,7 +1813,6 @@ public class M extends Activity {
         Switch sw = new Switch(this);
         U.styleSwitch(sw);
         sw.setChecked(on(this, key, def));
-        swByKey.put(key, sw);
         sw.setOnCheckedChangeListener((v, isOn) -> {
             sp(this).edit().putBoolean(key, isOn).apply();
             if (isOn && (key.equals("az") || key.equals("ri") || key.equals("np") || key.equals("ti") || key.equals("ka"))) askNotif();
@@ -1869,69 +1835,6 @@ public class M extends Activity {
         if (!key.equals("tmr")) return;
         gates();
         if (!inConf) { after(this); draw(); }
-    }
-
-    LinearLayout riChipRow() {
-        LinearLayout r = new LinearLayout(this);
-        r.setOrientation(LinearLayout.HORIZONTAL);
-        r.setPadding(U.dp(this, 12), 0, U.dp(this, 12), U.dp(this, 14));
-        for (int i = 0; i < riChips.length; i++) {
-            final int k = i;
-            TextView chip = U.txt(this, "", 12.5f, U.TXT_DIM, true);
-            chip.setGravity(Gravity.CENTER);
-            chip.setPadding(0, U.dp(this, 9), 0, U.dp(this, 9));
-            chip.setOnClickListener(v -> {
-                if (!v.isEnabled()) return;
-                if (k < RI_PRESETS.length) setBeforeIq(RI_PRESETS[k]);
-                else pickBeforeIq();
-            });
-            riChips[i] = chip;
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
-            lp.leftMargin = lp.rightMargin = U.dp(this, 4);
-            r.addView(chip, lp);
-        }
-        return r;
-    }
-
-    void paintChips() {
-        boolean enabled = on(this, "ri", true);
-        int mins = val(this, "rim", 5, 1, 60);
-        int state = enabled ? mins : -mins;
-        if (state == paintedChips) return;
-        paintedChips = state;
-        boolean preset = false;
-        for (int p : RI_PRESETS) preset |= p == mins;
-        for (int i = 0; i < riChips.length; i++) {
-            boolean custom = i == RI_PRESETS.length;
-            boolean sel = custom ? !preset : RI_PRESETS[i] == mins;
-            riChips[i].setText(custom ? (preset ? "Custom" : mins + " min") : RI_PRESETS[i] + " min");
-            riChips[i].setTextColor(sel ? 0xFF06281E : U.TXT_DIM);
-            riChips[i].setBackground(U.ripple(this, sel ? U.ACCENT : U.BG, sel ? 0 : U.STROKE, 10));
-        }
-        en(riChipsRow, enabled);
-    }
-
-    void setBeforeIq(int mins) {
-        sp(this).edit().putInt("rim", mins).apply();
-        after(this);
-        draw();
-    }
-
-    void pickBeforeIq() {
-        NumberPicker np = new NumberPicker(this);
-        np.setMinValue(1);
-        np.setMaxValue(60);
-        np.setValue(val(this, "rim", 5, 1, 60));
-        new AlertDialog.Builder(this)
-                .setTitle("Minutes before Iqamah")
-                .setMessage("If the iqamah gap is shorter than this, the reminder comes at azaan time.")
-                .setView(np)
-                .setPositiveButton("Save", (d, w) -> {
-                    np.clearFocus();
-                    setBeforeIq(np.getValue());
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
     }
 
     LinearLayout segmentedRow(final String key, boolean def, String label, String onLabel, String offLabel) {
@@ -1969,8 +1872,8 @@ public class M extends Activity {
     }
 
     /**
-     * Off / Notification / Alarm for one reminder. Off is the reminder's on/off pref (enKey, the same one
-     * as its switch on the main screen); Notification vs Alarm is ringKey. Existing prefs are unchanged.
+     * Off / Notification / Alarm for one reminder. Off is the reminder's on/off pref (enKey); Notification
+     * vs Alarm is ringKey. Existing prefs are unchanged.
      */
     LinearLayout triRow(final String enKey, final String ringKey, String label) {
         LinearLayout r = new LinearLayout(this);
@@ -2011,9 +1914,8 @@ public class M extends Activity {
                 if (pick != 0) e.putBoolean(ringKey, pick == 2);
                 e.apply();
                 paint.run();
-                // keep the main-screen switch in step; its listener also asks for the notification permission
-                Switch sw = swByKey.get(enKey);
-                if (sw != null && sw.isChecked() != (pick != 0)) sw.setChecked(pick != 0);
+                if (pick != 0) askNotif();
+                gates();
                 W.all(this);
             });
         }
@@ -2155,6 +2057,7 @@ public class M extends Activity {
         en(ipRow, clock);
         en(azSoundRow, !clock);   // Off lives in this row, so it must stay tappable while the reminder is off
         en(riSoundRow, true);
+        en(rimRow, on(this, "ri", true));
     }
 
     void updatePermBadges() {
