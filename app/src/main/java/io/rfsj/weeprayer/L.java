@@ -108,8 +108,8 @@ public class L extends Service {
     }
 
     private void play(boolean ring) {
-        Uri u = ring ? Settings.System.DEFAULT_ALARM_ALERT_URI : Settings.System.DEFAULT_NOTIFICATION_URI;
-        for (int attempt = 0; attempt < 2 && mp == null; attempt++) {
+        Uri u = ring ? M.alarmSound(this) : Settings.System.DEFAULT_NOTIFICATION_URI;
+        for (int attempt = 0; attempt < 3 && mp == null; attempt++) {
             try {
                 MediaPlayer m = new MediaPlayer();
                 m.setAudioAttributes(new AudioAttributes.Builder()
@@ -121,7 +121,8 @@ public class L extends Service {
                 m.start();
                 mp = m;
             } catch (Exception e) {
-                u = Settings.System.DEFAULT_RINGTONE_URI;
+                // A picked sound that no longer plays falls back to the default alarm, then the ringtone.
+                u = ring && attempt == 0 ? Settings.System.DEFAULT_ALARM_ALERT_URI : Settings.System.DEFAULT_RINGTONE_URI;
             }
         }
     }

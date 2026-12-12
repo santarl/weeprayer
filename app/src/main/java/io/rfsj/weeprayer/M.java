@@ -407,10 +407,14 @@ public class M extends Activity {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         nm.deleteNotificationChannel("alarm");
         nm.deleteNotificationChannel("beep");
-        String id = ring ? "alarm_nv" : "beep_nv";
+        // A channel's sound cannot be changed once created, so each picked sound gets its own channel.
+        Uri snd = ring ? alarmSound(c) : Settings.System.DEFAULT_NOTIFICATION_URI;
+        String id = !ring ? "beep_nv" : Settings.System.DEFAULT_ALARM_ALERT_URI.equals(snd) ? "alarm_nv" : "alarm_nv_" + snd.hashCode();
+        if (ring) for (NotificationChannel old : nm.getNotificationChannels())
+            if (old.getId().startsWith("alarm_nv") && !old.getId().equals(id)) nm.deleteNotificationChannel(old.getId());
         NotificationChannel ch = new NotificationChannel(id, ring ? "Prayer alarm (sound only)" : "Prayer alert (single sound)",
                 NotificationManager.IMPORTANCE_HIGH);
-        ch.setSound(ring ? Settings.System.DEFAULT_ALARM_ALERT_URI : Settings.System.DEFAULT_NOTIFICATION_URI,
+        ch.setSound(snd,
                 new AudioAttributes.Builder()
                         .setUsage(ring ? AudioAttributes.USAGE_ALARM : AudioAttributes.USAGE_NOTIFICATION)
                         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
@@ -1689,6 +1693,8 @@ public class M extends Activity {
                 + "Alarm rings on the alarm volume until you tap Stop (30 seconds at most, sound only — no vibration).", 12f, U.TXT_DIM, false);
         sndHint.setPadding(U.dp(this, 16), 0, U.dp(this, 16), U.dp(this, 13));
         sndCard.addView(sndHint);
+        sndCard.addView(U.divider(this));
+        sndCard.addView(soundPickRow());
         f.addView(sndCard);
 
         // 2b. Timer type: Clock app or built-in
@@ -2136,6 +2142,43 @@ public class M extends Activity {
      * Off / Notification / Alarm for one reminder. Off is the reminder's on/off pref (enKey); Notification
      * vs Alarm is ringKey. Existing prefs are unchanged.
      */
+    static final int PICK_SOUND = 7;
+
+    static Uri alarmSound(Context c) {
+        String s = sp(c).getString("snd", null);
+        return s == null ? Settings.System.DEFAULT_ALARM_ALERT_URI : Uri.parse(s);
+    }
+
+    /** Current alarm sound; tapping warns about azaan audio, then opens the phone's own picker. */
+    View soundPickRow() {
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.VERTICAL);
+        r.setPadding(U.dp(this, 16), U.dp(this, 13), U.dp(this, 16), U.dp(this, 13));
+        r.addView(U.txt(this, "Alarm sound", 14.5f, U.TXT, false));
+        android.media.Ringtone t = android.media.RingtoneManager.getRingtone(this, alarmSound(this));
+        r.addView(U.txt(this, (t == null ? "Default" : t.getTitle(this)) + "  \u203A", 12f, U.ACCENT_TXT, true));
+        r.setOnClickListener(v -> new AlertDialog.Builder(this)
+                .setTitle("Please avoid azaan sounds")
+                .setMessage("The alarm may ring in places such as a restroom or inside a masjid, where playing the azaan is not recommended. Pick an ordinary alarm tone.")
+                .setPositiveButton("Choose sound", (d, w) -> startActivityForResult(new Intent(android.media.RingtoneManager.ACTION_RINGTONE_PICKER)
+                        .putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_TYPE, android.media.RingtoneManager.TYPE_ALARM)
+                        .putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+                        .putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_DEFAULT_URI, Settings.System.DEFAULT_ALARM_ALERT_URI)
+                        .putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, alarmSound(this)), PICK_SOUND))
+                .setNegativeButton("Cancel", null)
+                .show());
+        return r;
+    }
+
+    @Override protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req != PICK_SOUND || res != RESULT_OK || data == null) return;
+        Uri u = data.getParcelableExtra(android.media.RingtoneManager.EXTRA_RINGTONE_PICKED_URI);
+        if (u == null) return;
+        sp(this).edit().putString("snd", u.toString()).apply();
+        themeChanged(true); // redraws the row with the new name, keeping the scroll position
+    }
+
     LinearLayout triRow(final String enKey, final String ringKey, String label) {
         LinearLayout r = new LinearLayout(this);
         r.setOrientation(LinearLayout.VERTICAL);
