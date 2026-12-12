@@ -247,10 +247,43 @@ final class P {
     }
 
     /**
-     * The first event after `afterKey` (see key): {fireAt, kind, prayer index (5 = last third), prayer time}, or null.
-     * Kinds: 0 countdown starts, 1 azaan, 3 daily refresh, 4 reminder before iqamah, 5 iqamah, 6 DND on, 7 DND off.
+     * Next audible event after `afterKey`: {fireAt, kind (1=azaan/last-third, 4=before-iqamah), idx, prayerTime}, or null.
      */
-    static long[] next(List<String> lines, long afterKey, long pre, boolean third, long dndB, long dndA, int[] iq, int before) {
+    static long[] nextRing(List<String> lines, long afterKey, boolean ringAz, boolean ringL3, int[] iq, int before) {
+        long[] best = null;
+        for (String l : lines) {
+            String[] f = l.split(",");
+            LocalDate d = LocalDate.parse(f[0]);
+            if (ringL3) {
+                long q = third(lines, d);
+                if (q != 0) best = pick(best, q, 1, 5, q, afterKey);
+            }
+            for (int i = 0; i < 5; i++) {
+                long t = at(d, f[i + 1]);
+                if (ringAz) best = pick(best, t, 1, i, t, afterKey);
+                if (before > 0) best = pick(best, beforeIqamah(t, iq[i], before), 4, i, t, afterKey);
+            }
+        }
+        return best;
+    }
+
+    /** Returns up to `limit` upcoming audible events after `afterKey`. */
+    static List<long[]> upcomingRings(List<String> lines, long afterKey, boolean ringAz, boolean ringL3, int[] iq, int before, int limit) {
+        List<long[]> out = new ArrayList<>();
+        long k = afterKey;
+        for (int n = 0; n < limit; n++) {
+            long[] e = nextRing(lines, k, ringAz, ringL3, iq, before);
+            if (e == null) break;
+            out.add(e);
+            k = key(e[0], (int) e[1]);
+        }
+        return out;
+    }
+
+    /**
+     * Next silent/maintenance event after `afterKey`: {fireAt, kind (0=countdown, 1=silent azaan, 3=daily refresh, 5=iqamah end, 6/7=DND), idx, prayerTime}, or null.
+     */
+    static long[] nextSilent(List<String> lines, long afterKey, long pre, boolean third, boolean silentAz, long dndB, long dndA, int[] iq) {
         long[] best = null;
         for (String l : lines) {
             String[] f = l.split(",");
@@ -258,16 +291,12 @@ final class P {
             best = pick(best, d.atStartOfDay(Z).toInstant().toEpochMilli() + 5000, 3, 0, 0, afterKey);
             if (third) {
                 long q = third(lines, d);
-                if (q != 0) {
-                    best = pick(best, q - pre, 0, 5, q, afterKey);
-                    best = pick(best, q, 1, 5, q, afterKey);
-                }
+                if (q != 0) best = pick(best, q - pre, 0, 5, q, afterKey);
             }
             for (int i = 0; i < 5; i++) {
                 long t = at(d, f[i + 1]);
                 best = pick(best, t - pre, 0, i, t, afterKey);
-                best = pick(best, t, 1, i, t, afterKey);
-                if (before > 0) best = pick(best, beforeIqamah(t, iq[i], before), 4, i, t, afterKey);
+                if (silentAz) best = pick(best, t, 1, i, t, afterKey);
                 best = pick(best, t + iq[i] * 60000L, 5, i, t, afterKey);
                 if (dndB > 0) {
                     best = pick(best, t - dndB, 6, i, t, afterKey);
