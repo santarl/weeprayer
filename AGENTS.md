@@ -68,7 +68,24 @@ New work must be **purely additive**.
 - Do not strip or shorten existing comments. Keep the existing style and names
   (single-letter class names are intentional).
 
-## 4. Keep it small
+## 4. Say everything you changed
+
+Every change must be written down in the commit message and the PR. Nothing
+ships unmentioned.
+
+- Describe **all** of it, including the small stuff: colours, icons, strings
+  and labels, renames, notification or channel names, defaults, permissions,
+  manifest entries, spacing, ordering.
+- An unmentioned change is a defect, whatever the reason for it. If a change is
+  not in the description, it will be reverted.
+- Do not bundle unrelated changes. If you notice something else you want to
+  change (a tidy-up, a restyle, "while I'm here"), leave it out or put it in its
+  own commit and say so.
+- Before every commit, read your own diff file by file and check that the
+  message covers each thing in it. Revert anything the message does not cover.
+- If your tools restyled or reformatted something on their own, undo that.
+
+## 5. Keep it small
 
 The app is a few tens of KB. Size is a feature.
 
@@ -78,7 +95,7 @@ The app is a few tens of KB. Size is a feature.
 - Anything that grows the APK noticeably must say by how much in the PR
   (build before and after and compare).
 
-## 5. Before you open a PR
+## 6. Before you open a PR
 
 - Target the **`staging`** branch, never `main`.
 - Allow edits from maintainers (the maintainer may split or reorder commits;
@@ -87,6 +104,6 @@ The app is a few tens of KB. Size is a feature.
   not run it.
 - Fill in the PR template honestly.
 
-## 6. What you should do when unsure
+## 7. What you should do when unsure
 
 Ask. A question costs the maintainer a minute; a rejected PR costs you hours.
