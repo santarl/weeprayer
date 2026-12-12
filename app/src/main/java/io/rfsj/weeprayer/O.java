@@ -99,8 +99,8 @@ final class O {
         int[] s = screen(c);
         fit(v, label, P.leftClock(left + 999), M.val(c, "ovs", 48, 10, 1000), s[0], s[1]);
         WindowManager.LayoutParams lp = (WindowManager.LayoutParams) v.getLayoutParams();
-        lp.x = Math.round((s[0] - v.getMeasuredWidth()) * M.val(c, "ovx", 50, 0, 100) / 100f);
-        lp.y = Math.round((s[1] - v.getMeasuredHeight()) * M.val(c, "ovy", 10, 0, 100) / 100f);
+        lp.x = Math.round((s[0] - v.getMeasuredWidth()) * M.val(c, "ovx", 500, 0, 1000) / 1000f);
+        lp.y = Math.round((s[1] - v.getMeasuredHeight()) * M.val(c, "ovy", 100, 0, 1000) / 1000f);
         try { wm.updateViewLayout(v, lp); } catch (Exception ignored) {}
         h.removeCallbacks(tick);
         h.postDelayed(tick, 1000 - (System.currentTimeMillis() % 1000) + 5);
