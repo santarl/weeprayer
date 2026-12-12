@@ -1722,7 +1722,7 @@ public class M extends Activity {
         // 6. Home Screen Widget
         f.addView(U.sectionLabel(this, "Home Screen Widget"));
         LinearLayout widCard = U.card(this);
-        widCard.addView(segmentedRow("wth", false, "Widget style", "Terminal", "Midnight"));
+        widCard.addView(themeRow("wthm", "Widget theme"));
         widCard.addView(U.divider(this));
         widCard.addView(switchRow("wcd", true, "Show countdown on widget", "Live countdown under the next prayer"));
         widCard.addView(U.divider(this));
