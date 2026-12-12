@@ -49,8 +49,10 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 public class M extends Activity {
     // published by the "times" workflow (see scripts/scrape.py); the repo must be public
@@ -93,6 +95,10 @@ public class M extends Activity {
 
     // Reminder card on the main screen
     View riChipsRow, azSoundRow, riSoundRow;
+    /** The main-screen switches by pref key, so Settings can keep them in step. */
+    final Map<String, Switch> swByKey = new HashMap<>();
+    /** Settings controls that must redraw from the prefs when Settings opens. */
+    final List<Runnable> repaints = new ArrayList<>();
     boolean setupAfterNotif, awaitingBattery;
     TextView[] riChips = new TextView[4];
     static final int[] RI_PRESETS = {5, 10, 15};
@@ -586,6 +592,7 @@ public class M extends Activity {
         inConf = open;
         setContentView(open ? confV : mainV);
         if (open) {
+            for (Runnable r : repaints) r.run();
             gates();
             updatePermBadges();
         } else {
@@ -1127,13 +1134,14 @@ public class M extends Activity {
         // 2. Reminder sound
         f.addView(U.sectionLabel(this, "Reminder Sound"));
         LinearLayout sndCard = U.card(this);
-        azSoundRow = segmentedRow("azr", rings(this, "azr"), "At Azaan time", "Alarm", "Notification");
+        azSoundRow = triRow("az", "azr", "At Azaan time");
         sndCard.addView(azSoundRow);
         sndCard.addView(U.divider(this));
-        riSoundRow = segmentedRow("rir", rings(this, "rir"), "Before Iqamah", "Alarm", "Notification");
+        riSoundRow = triRow("ri", "rir", "Before Iqamah");
         sndCard.addView(riSoundRow);
-        TextView sndHint = U.txt(this, "Alarm rings on the alarm volume until you tap Stop (30 seconds at most, sound only — no vibration). "
-                + "Notification plays one notification sound. Turn each reminder on or off on the main screen.", 12f, U.TXT_DIM, false);
+        TextView sndHint = U.txt(this, "Off turns that reminder off, the same as its switch on the main screen. "
+                + "Notification plays one notification sound. "
+                + "Alarm rings on the alarm volume until you tap Stop (30 seconds at most, sound only — no vibration).", 12f, U.TXT_DIM, false);
         sndHint.setPadding(U.dp(this, 16), 0, U.dp(this, 16), U.dp(this, 13));
         sndCard.addView(sndHint);
         f.addView(sndCard);
@@ -1414,6 +1422,7 @@ public class M extends Activity {
         Switch sw = new Switch(this);
         U.styleSwitch(sw);
         sw.setChecked(on(this, key, def));
+        swByKey.put(key, sw);
         sw.setOnCheckedChangeListener((v, isOn) -> {
             sp(this).edit().putBoolean(key, isOn).apply();
             if (isOn && (key.equals("az") || key.equals("ri") || key.equals("np") || key.equals("ti") || key.equals("ka"))) askNotif();
@@ -1532,6 +1541,59 @@ public class M extends Activity {
         bOn.setOnClickListener(v -> { sp(this).edit().putBoolean(key, true).apply(); paint.run(); W.all(this); changed(key); });
         bOff.setOnClickListener(v -> { sp(this).edit().putBoolean(key, false).apply(); paint.run(); W.all(this); changed(key); });
         r.addView(seg);
+        return r;
+    }
+
+    /**
+     * Off / Notification / Alarm for one reminder. Off is the reminder's on/off pref (enKey, the same one
+     * as its switch on the main screen); Notification vs Alarm is ringKey. Existing prefs are unchanged.
+     */
+    LinearLayout triRow(final String enKey, final String ringKey, String label) {
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.VERTICAL);
+        r.setPadding(U.dp(this, 16), U.dp(this, 13), U.dp(this, 16), U.dp(this, 13));
+        r.addView(U.txt(this, label, 14.5f, U.TXT, false));
+
+        LinearLayout seg = new LinearLayout(this);
+        seg.setOrientation(LinearLayout.HORIZONTAL);
+        seg.setBackground(U.round(U.BG, U.STROKE, U.dp(this, 10)));
+        seg.setPadding(U.dp(this, 3), U.dp(this, 3), U.dp(this, 3), U.dp(this, 3));
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-1, -2);
+        slp.topMargin = U.dp(this, 8);
+
+        final TextView[] b = new TextView[3];
+        String[] names = {"Off", "Notification", "Alarm"};
+        for (int i = 0; i < 3; i++) {
+            b[i] = U.txt(this, names[i], 12.5f, U.TXT_DIM, true);
+            b[i].setGravity(Gravity.CENTER);
+            b[i].setPadding(0, U.dp(this, 7), 0, U.dp(this, 7));
+            seg.addView(b[i], new LinearLayout.LayoutParams(0, -2, 1));
+        }
+
+        Runnable paint = () -> {
+            int s = !on(this, enKey, true) ? 0 : rings(this, ringKey) ? 2 : 1;
+            for (int i = 0; i < 3; i++) {
+                b[i].setBackground(i == s ? U.round(U.ACCENT, 0, U.dp(this, 8)) : null);
+                b[i].setTextColor(i == s ? 0xFF06281E : U.TXT_DIM);
+            }
+        };
+        paint.run();
+        repaints.add(paint);
+
+        for (int i = 0; i < 3; i++) {
+            final int pick = i;
+            b[i].setOnClickListener(v -> {
+                SharedPreferences.Editor e = sp(this).edit().putBoolean(enKey, pick != 0);
+                if (pick != 0) e.putBoolean(ringKey, pick == 2);
+                e.apply();
+                paint.run();
+                // keep the main-screen switch in step; its listener also asks for the notification permission
+                Switch sw = swByKey.get(enKey);
+                if (sw != null && sw.isChecked() != (pick != 0)) sw.setChecked(pick != 0);
+                W.all(this);
+            });
+        }
+        r.addView(seg, slp);
         return r;
     }
 
@@ -1667,8 +1729,8 @@ public class M extends Activity {
         boolean clock = clockTimer(this);
         en(dtRow, clock);
         en(ipRow, clock);
-        en(azSoundRow, on(this, "az", true) && !clock);
-        en(riSoundRow, on(this, "ri", true));
+        en(azSoundRow, !clock);   // Off lives in this row, so it must stay tappable while the reminder is off
+        en(riSoundRow, true);
     }
 
     void updatePermBadges() {
