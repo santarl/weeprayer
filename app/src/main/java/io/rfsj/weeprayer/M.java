@@ -1231,8 +1231,11 @@ public class M extends Activity {
             long q = showL3 ? P.lastThird(l, now) : 0;
             l3Show(showL3 && q != 0);
             if (showL3 && q != 0) {
+                boolean soon = P.nightNow(l, now);   // highlight and count down only once the other prayers are done
                 l3Time.setText(fmt(this, P.hm(q)));
-                l3Left.setText(q > now ? "Starts in " + P.left(q - now) : "Tahajjud window active");
+                l3Time.setTextColor(soon ? col(5) : U.TXT);
+                l3Left.setVisibility(soon ? View.VISIBLE : View.GONE);
+                if (soon) l3Left.setText(q > now ? "Starts in " + P.left(q - now) : "Tahajjud window active");
             }
         }
 
@@ -1467,7 +1470,8 @@ public class M extends Activity {
         l3Show(q != 0);
         if (q != 0) {
             l3Time.setText(fmt(this, hmAt(Instant.ofEpochMilli(q).atZone(z))));
-            l3Left.setText(q > now ? "Starts in " + P.left(q - now) : "Tahajjud window active");
+            l3Time.setTextColor(U.TXT);              // look only: no highlight or countdown for the other location
+            l3Left.setVisibility(View.GONE);
         }
         updateAlertBanner();
     }

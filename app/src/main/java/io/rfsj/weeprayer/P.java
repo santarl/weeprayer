@@ -134,6 +134,13 @@ final class P {
         return m + (f - m) * 2 / 3;
     }
 
+    /** True overnight (after Isha or before Fajr), when the last third is the next thing to happen. */
+    static boolean nightNow(List<String> lines, long now) {
+        LocalDate d = Instant.ofEpochMilli(now).atZone(Z).toLocalDate();
+        String[] t = row(lines, d);
+        return t != null && (now < at(d, t[1]) || now >= at(d, t[5]));
+    }
+
     /**
      * Display state for today: {current prayer, next prayer (-1 if tomorrow unknown), next time, current prayer start}, or null.
      */
