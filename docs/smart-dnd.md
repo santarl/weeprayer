@@ -36,7 +36,7 @@ After a silent turn-off, post "Turned off early. **Undo**" for the first few day
 - Past the grace period the notification is no longer posted.
 
 ## Settings and disclaimer
-- Toggle and steps value live in the DND card, with a hint like "~N steps (about X m)" at ~0.75 m/step.
+- Toggle and steps value live in the DND card. The steps row has a fixed hint (about 0.75 m per step, so 60 steps is roughly 45 m).
 - First enable shows a disclaimer, matching the custom alarm tone one in wording and layout: experimental, may be inaccurate, turn it off if it misbehaves, contact the dev with suggestions. It also mentions the Physical activity permission prompt.
 - Manual threshold edit is allowed and can lower it.
 
@@ -49,6 +49,9 @@ Transient, must be added to `SKIP` in `M.java` so backups leave them out: window
 - One threshold for all masjids; per-masjid would need location or Wi-Fi.
 - Phone left in a bag or on a shelf: no steps, so the timer ends DND.
 - Driving off without walking: same.
+
+## Status
+All three patches below are implemented. Silent turn-off polls every 60 s during the window; Undo is offered for the first 15 automatic turn-offs.
 
 ## Patch plan
 1. Step window + learning flow (threshold 0, Left notification, learned threshold).

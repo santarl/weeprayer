@@ -51,7 +51,7 @@ Preferences: one `SharedPreferences` file named `p`, read through `M.sp(c)`,
 | Widget look or content | `W`, `res/layout/w_*.xml`; Terminal style uses `wt_*.xml` |
 | Settings screen or a new setting | `M` settings screen UI and config row builders |
 | Overlay countdown | `O`, `V` |
-| Smart DND off (planned, experimental) | [docs/smart-dnd.md](docs/smart-dnd.md) |
+| Smart DND off (experimental) | [docs/smart-dnd.md](docs/smart-dnd.md) |
 | Timetable data | `P` (parsing), `A` (fallback table), `scripts/scrape.py` |
 
 ## Data and builds
