@@ -119,7 +119,7 @@ public class M extends Activity {
     TextView[] pNames = new TextView[5], pTags = new TextView[5], pAzaan = new TextView[5], pIqamah = new TextView[5];
     View tomorrowDivider;
     LinearLayout tomorrowRow;
-    TextView tomorrowTime, l3Time, l3Left, footerText;
+    TextView tomorrowTime, l3Time, l3Left, footerText, schedTitle;
 
     // Reminder rows in Settings
     View azSoundRow, riSoundRow, rimRow;
@@ -900,7 +900,7 @@ public class M extends Activity {
         schedHdr.setOrientation(LinearLayout.HORIZONTAL);
         // right inset = row padding (12) + bell (40), so AZAAN lines up with the times
         schedHdr.setPadding(U.dp(this, 10), 0, U.dp(this, 52), U.dp(this, 10));
-        TextView shL = U.txt(this, "TODAY'S TIMETABLE", 11f, U.TXT_MUTED, true);
+        TextView shL = schedTitle = U.txt(this, "TODAY'S TIMETABLE", 11f, U.TXT_MUTED, true);
         shL.setLetterSpacing(0.08f);
         TextView shR = U.txt(this, "AZAAN", 11f, U.TXT_MUTED, true);
         shR.setLetterSpacing(0.08f);
@@ -1144,6 +1144,12 @@ public class M extends Activity {
         } else {
             int nx = ph.nextIdx;
             boolean afterIshaToday = (P.at(d, r[5]) <= now);
+            String[] tom = P.row(l, d.plusDays(1));
+            // once Isha and its iqamah are over the table moves on to tomorrow, with Fajr as the next prayer
+            boolean roll = afterIshaToday && !ph.iqamah && tom != null;
+            LocalDate td = roll ? d.plusDays(1) : d;
+            String[] tr = roll ? tom : r;
+            schedTitle.setText(roll ? "TOMORROW'S TIMETABLE" : "TODAY'S TIMETABLE");
 
             int accent = col(ph.idx);
             heroCard.setBackground(U.heroBg(this, accent));
@@ -1184,8 +1190,8 @@ public class M extends Activity {
             }
 
             for (int i = 0; i < 5; i++) {
-                long pMs = P.at(d, r[i + 1]);
-                boolean isNext = !afterIshaToday && (i == nx);
+                long pMs = P.at(td, tr[i + 1]);
+                boolean isNext = (!afterIshaToday || roll) && (i == (roll ? 0 : nx));
                 boolean isNowWin = (now >= pMs && now < pMs + iq(this, i) * 60000L);
                 boolean passed = pMs <= now && !isNowWin;
 
@@ -1193,7 +1199,7 @@ public class M extends Activity {
                 pRows[i].setBackground(focus ? U.round(U.CARD_HI, U.blend(U.STROKE, col(i), 0.35f), U.dp(this, 14)) : null);
                 pRows[i].setAlpha(passed ? 0.48f : 1f);
 
-                pNames[i].setText(P.name(i, d));
+                pNames[i].setText(P.name(i, td));
                 pNames[i].setTextColor(U.TXT);
                 pNames[i].setTypeface(U.font(isNext || isNowWin));
 
@@ -1211,15 +1217,14 @@ public class M extends Activity {
                     pTags[i].setVisibility(View.GONE);
                 }
 
-                pAzaan[i].setText(fmt(this, r[i + 1]));
+                pAzaan[i].setText(fmt(this, tr[i + 1]));
                 pAzaan[i].setTextColor(isNext ? col(i) : U.TXT);
                 boolean rowIq = on(this, "tiq", false); // off by default: the big card already shows iqamah
-                pIqamah[i].setText(rowIq ? "Iqamah " + fmt(this, P.addMinutesHm(r[i + 1], iq(this, i))) : "");
+                pIqamah[i].setText(rowIq ? "Iqamah " + fmt(this, P.addMinutesHm(tr[i + 1], iq(this, i))) : "");
                 pIqamah[i].setVisibility(rowIq ? View.VISIBLE : View.GONE);
             }
 
-            String[] tom = P.row(l, d.plusDays(1));
-            boolean showTom = afterIshaToday && tom != null;
+            boolean showTom = afterIshaToday && tom != null && !roll;
             tomorrowDivider.setVisibility(showTom ? View.VISIBLE : View.GONE);
             tomorrowRow.setVisibility(showTom ? View.VISIBLE : View.GONE);
             if (showTom) {
@@ -1355,6 +1360,7 @@ public class M extends Activity {
      * explicit zones: P.Z (which the alarms use) is never changed, and no pref, alarm or widget is touched.
      */
     void drawOther() {
+        schedTitle.setText("TODAY'S TIMETABLE");
         int vi = viewIdx(), me = actIdx();
         ZoneId z = ZoneId.of(LOC_ZONE[vi]);
         long now = System.currentTimeMillis();
