@@ -2017,7 +2017,7 @@ public class M extends Activity {
                     android.content.ClipboardManager cm = getSystemService(android.content.ClipboardManager.class);
                     try {
                         if (ex) { cm.setPrimaryClip(android.content.ClipData.newPlainText("weeprayer", bk())); toast("Copied"); }
-                        else restore(cm.getPrimaryClip().getItemAt(0).coerceToText(this).toString(), true);
+                        else restore(cm.getPrimaryClip().getItemAt(0).coerceToText(M.this).toString(), true);
                     } catch (Exception e) { toast("Failed"); }
                 }));
             }
