@@ -1175,6 +1175,8 @@ public class M extends Activity {
         // 7. Subtle status footer
         footerText = U.txt(this, "", 12f, U.TXT_MUTED, false);
         footerText.setGravity(Gravity.CENTER);
+        footerText.setLines(3);
+        footerText.setEllipsize(android.text.TextUtils.TruncateAt.END);
         footerText.setPadding(U.dp(this, 8), U.dp(this, 4), U.dp(this, 8), U.dp(this, 8));
         footerText.setOnClickListener(v -> showConfig(true));
         content.addView(footerText);
