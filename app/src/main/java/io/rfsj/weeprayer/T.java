@@ -11,7 +11,7 @@ public class T extends BroadcastReceiver {
     @Override public void onReceive(final Context c, Intent i) {
         M.loc(c);
         String a = i.getAction();
-        if (M.STOP.equals(a)) { M.stopAlert(c); return; }
+        if (M.STOP.equals(a)) { M.stopAlert(c); O.drop(); return; }
         if (M.paused(c)) {
             if (M.MINUTE.equals(a)) W.render(c); // the widget only displays times, so it stays live
             else M.after(c);
@@ -79,6 +79,9 @@ public class T extends BroadcastReceiver {
                 M.stopAlert(c);
                 if (fresh && !third && M.on(c, "iqa", false) && M.prayerOn(c, p))
                     M.alert(c, n + " Iqamah", "Iqamah is now", M.col(p), M.rings(c, "iqar"), 30000);
+                long upEnd = iqAt + M.val(c, "cum", 40, 1, 180) * 60000L;
+                if (!third && M.on(c, "cu", true) && now < upEnd)   // the alarm, if any, hides it while it rings
+                    O.showUp(c, target, upEnd, M.col(p), n, M.on(c, "iqa", false) && M.prayerOn(c, p) && fresh);
             } else if (k == 6) {
                 long until = target + M.val(c, "dnda", 35, 1, 120) * 60000L;
                 M.dndOn(c, until);

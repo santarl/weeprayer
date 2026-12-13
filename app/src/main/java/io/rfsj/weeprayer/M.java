@@ -483,6 +483,7 @@ public class M extends Activity {
         long left = i.getLongExtra("s", now) + i.getLongExtra("m", 30000) - at;
         boolean ring = i.getBooleanExtra("r", true);
         stopAlert(c);
+        O.release();
         if (left < 10000) return;
         PendingIntent pi = PendingIntent.getBroadcast(c, 7, new Intent(c, T.class).setAction(SNOOZE)
                 .putExtra("t", i.getStringExtra("t")).putExtra("x", i.getStringExtra("x"))
@@ -1919,6 +1920,10 @@ public class M extends Activity {
         TextView ovEdit = U.pill(this, "\u270E Edit", U.ACCENT_SOFT, 0, U.ACCENT_TXT, 12f);
         preCard.addView(permRow("Overlay position and size", "Drag, pinch and snap on a preview", ovEdit,
                 v -> startActivity(new Intent(this, V.class))));
+        preCard.addView(U.divider(this));
+        preCard.addView(switchRow("cu", true, "Count up after Iqamah", "The overlay shows the time since the azaan once the iqamah is over"));
+        preCard.addView(U.divider(this));
+        preCard.addView(stepperRow("cum", 40, 1, 180, "Count-up duration", "Minutes the overlay counts up after the iqamah"));
         preCard.addView(U.divider(this));
         leadRow = stepperRow("lead", 20, 1, 180, "Countdown lead time", "Minutes before each azaan");
         preCard.addView(leadRow);

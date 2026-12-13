@@ -21,6 +21,12 @@ final class O {
     private static WindowManager wm;
     private static long target;
     private static String label = "";
+    // Count-up after the iqamah: the time since the azaan, until upEnd. upHeld = hidden while an alarm rings.
+    private static boolean up, upOn, upHeld;
+    private static long upEnd, upSince;
+    private static int upColor;
+    private static String upName = "";
+    private static Context upCtx;
     private static final Handler h = new Handler(Looper.getMainLooper());
     private static final Runnable tick = O::update;
 
@@ -69,13 +75,35 @@ final class O {
         return new int[]{m.widthPixels, m.heightPixels};
     }
 
-    static void show(Context c, long when, int color, String title) {
+    static void show(Context c, long when, int color, String title) { show(c, when, color, title, false); }
+
+    /** Counts up the time since this azaan until `end`; hold = an alarm is ringing, so show nothing yet. */
+    static void showUp(Context c, long since, long end, int color, String name, boolean hold) {
+        upOn = true; upHeld = hold; upSince = since; upEnd = end; upColor = color; upName = name;
+        upCtx = c.getApplicationContext();
+        if (!hold) show(upCtx, since, color, name, true);
+    }
+
+    /** An alarm starts ringing: hide the count-up. */
+    static void hold() { if (upOn && !upHeld) { upHeld = true; hide(); } }
+
+    /** The alarm was snoozed or ran out: show the count-up again. */
+    static void release() {
+        if (upOn && upHeld && System.currentTimeMillis() < upEnd) { upHeld = false; show(upCtx, upSince, upColor, upName, true); }
+    }
+
+    /** The alarm was stopped: no count-up. */
+    static void drop() { if (upOn && upHeld) { upOn = false; hide(); } }
+
+    private static void show(Context c, long when, int color, String title, boolean cu) {
+        if (!cu) upOn = false;                       // a new countdown replaces the count-up
         if (!M.on(c, "ov", false) || !Settings.canDrawOverlays(c)) { hide(); return; }
         Context a = c.getApplicationContext();
         h.post(() -> {
             hideNow();
+            up = cu;
             target = when;
-            label = (title + " in").toUpperCase();
+            label = (cu ? "Since " + title + " azaan" : title + " in").toUpperCase();
             wm = a.getSystemService(WindowManager.class);
             v = make(a, color);
             WindowManager.LayoutParams lp = new WindowManager.LayoutParams(-2, -2,
@@ -93,11 +121,11 @@ final class O {
 
     private static void update() {
         if (v == null) return;
-        long left = target - System.currentTimeMillis();
-        if (left <= 0) { hideNow(); return; }
+        long now = System.currentTimeMillis(), left = up ? now - target : target - now;
+        if (up ? now >= upEnd : left <= 0) { hideNow(); return; }
         Context c = v.getContext();
         int[] s = screen(c);
-        fit(v, label, P.leftClock(left + 999), M.val(c, "ovs", 48, 10, 1000), s[0], s[1]);
+        fit(v, label, P.leftClock(up ? left : left + 999), M.val(c, "ovs", 48, 10, 1000), s[0], s[1]);
         WindowManager.LayoutParams lp = (WindowManager.LayoutParams) v.getLayoutParams();
         lp.x = Math.round((s[0] - v.getMeasuredWidth()) * M.val(c, "ovx", 500, 0, 1000) / 1000f);
         lp.y = Math.round((s[1] - v.getMeasuredHeight()) * M.val(c, "ovy", 100, 0, 1000) / 1000f);

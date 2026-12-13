@@ -179,7 +179,7 @@ public class K extends Activity {
         slide.sub = M.val(this, "snz", 5, 1, 60) + " MIN";
         slide.cb = new Slide.Cb() {
             @Override public void snooze() { M.snooze(K.this, getIntent()); finishAndRemoveTask(); }
-            @Override public void stop() { M.stopAlert(K.this); finishAndRemoveTask(); }
+            @Override public void stop() { M.stopAlert(K.this); O.drop(); finishAndRemoveTask(); }
         };
         card.addView(slide, new LinearLayout.LayoutParams(-1, U.dp(this, 76)));
 
