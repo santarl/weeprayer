@@ -77,6 +77,8 @@ public class T extends BroadcastReceiver {
                             "Iqamah at " + M.fmt(c, P.hm(iqAt)), M.col(p), M.rings(c, "rir"), left);
             } else if (k == 5) {
                 M.stopAlert(c);
+                if (fresh && !third && M.on(c, "iqa", false) && M.prayerOn(c, p))
+                    M.alert(c, n + " Iqamah", "Iqamah is now", M.col(p), M.rings(c, "iqar"), 30000);
             } else if (k == 6) {
                 long until = target + M.val(c, "dnda", 35, 1, 120) * 60000L;
                 M.dndOn(c, until);

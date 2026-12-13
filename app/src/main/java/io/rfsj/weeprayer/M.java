@@ -300,7 +300,8 @@ public class M extends Activity {
                 .putExtra("k", kind).putExtra("n", name).putExtra("t", target).putExtra("p", idx).putExtra("e", at);
         PendingIntent pi = PendingIntent.getBroadcast(c, 0, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         boolean rings = (kind == 1 && !clockTimer(c) && on(c, idx == 5 ? "l3r" : "az", idx != 5) && (idx == 5 || prayerOn(c, idx)))
-                || (kind == 4 && beforeIq(c) > 0 && prayerOn(c, idx));
+                || (kind == 4 && beforeIq(c) > 0 && prayerOn(c, idx))
+                || (kind == 5 && on(c, "iqa", false) && prayerOn(c, idx));
         AlarmManager am = c.getSystemService(AlarmManager.class);
         if (rings && (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()))
             am.setAlarmClock(new AlarmManager.AlarmClockInfo(at, open(c)), pi);
@@ -1656,7 +1657,7 @@ public class M extends Activity {
      * mutes them. Not shown while previewing the other location (look only) or when both reminders are off.
      */
     void paintBells(boolean show) {
-        boolean master = on(this, "az", true) || on(this, "ri", true);
+        boolean master = on(this, "az", true) || on(this, "ri", true) || on(this, "iqa", false);
         for (int i = 0; i < 5; i++) {
             boolean ring = prayerOn(this, i);
             pBells[i].setVisibility(show && master ? View.VISIBLE : View.GONE);
@@ -1713,7 +1714,7 @@ public class M extends Activity {
     }
 
     void updateAlertBanner() {
-        boolean remOn = on(this, "az", true) || on(this, "ri", true);
+        boolean remOn = on(this, "az", true) || on(this, "ri", true) || on(this, "iqa", false);
         boolean needNotif = Build.VERSION.SDK_INT >= 33
                 && (remOn || on(this, "np", true) || on(this, "ti", true) || on(this, "ka", false))
                 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED;
@@ -1872,6 +1873,8 @@ public class M extends Activity {
         sndCard.addView(U.divider(this));
         rimRow = stepperRow("rim", 5, 1, 60, "Minutes before Iqamah", "The reminder comes at azaan time if the iqamah gap is shorter");
         sndCard.addView(rimRow);
+        sndCard.addView(U.divider(this));
+        sndCard.addView(triRow("iqa", "iqar", "At Iqamah time", false));
         TextView sndHint = U.txt(this, "Off turns that reminder off for every prayer. The bell beside each prayer on the main screen turns it off for just that prayer. "
                 + "Notification plays one notification sound. "
                 + "Alarm rings on the alarm volume until you tap Stop (30 seconds at most, sound only — no vibration).", 12f, U.TXT_DIM, false);
@@ -2501,6 +2504,10 @@ public class M extends Activity {
     }
 
     LinearLayout triRow(final String enKey, final String ringKey, String label) {
+        return triRow(enKey, ringKey, label, true);
+    }
+
+    LinearLayout triRow(final String enKey, final String ringKey, String label, final boolean enDef) {
         LinearLayout r = new LinearLayout(this);
         r.setOrientation(LinearLayout.VERTICAL);
         r.setPadding(U.dp(this, 16), U.dp(this, 13), U.dp(this, 16), U.dp(this, 13));
@@ -2523,7 +2530,7 @@ public class M extends Activity {
         }
 
         Runnable paint = () -> {
-            int s = !on(this, enKey, true) ? 0 : rings(this, ringKey) ? 2 : 1;
+            int s = !on(this, enKey, enDef) ? 0 : rings(this, ringKey) ? 2 : 1;
             for (int i = 0; i < 3; i++) {
                 b[i].setBackground(i == s ? U.round(U.ACCENT, 0, U.dp(this, 8)) : null);
                 b[i].setTextColor(i == s ? U.ON_ACCENT : U.TXT_DIM);
