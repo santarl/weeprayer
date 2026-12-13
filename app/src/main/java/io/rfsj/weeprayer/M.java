@@ -911,6 +911,8 @@ public class M extends Activity {
         dotLp.rightMargin = U.dp(this, 8);
         locRow.addView(dot, dotLp);
         hdrLoc = U.txt(this, "", 13f, U.ACCENT_TXT, true);
+        hdrLoc.setSingleLine(true);
+        hdrLoc.setEllipsize(android.text.TextUtils.TruncateAt.END);
         locRow.addView(hdrLoc);
         hdrDots = U.txt(this, "", 13f, U.TXT_MUTED, true);
         LinearLayout.LayoutParams dotsLp = new LinearLayout.LayoutParams(-2, -2);
@@ -923,6 +925,8 @@ public class M extends Activity {
         dateRow.setGravity(Gravity.CENTER_VERTICAL);
         dateRow.setPadding(0, U.dp(this, 4), 0, 0);
         hdrDate = U.txt(this, "", 19f, U.TXT, true);
+        hdrDate.setSingleLine(true);
+        hdrDate.setEllipsize(android.text.TextUtils.TruncateAt.END);
         dateRow.addView(hdrDate);
         hdrJumuah = U.pill(this, "Jumu'ah", 0x26FBBF24, 0x66FBBF24, U.ink(0xFFFBBF24), 11f);
         LinearLayout.LayoutParams jumLp = new LinearLayout.LayoutParams(-2, -2);
@@ -1509,7 +1513,7 @@ public class M extends Activity {
         String[] r = P.row(l, d), tom = P.row(l, d.plusDays(1)), yes = P.row(l, d.minusDays(1));
 
         paintBells(false);
-        hdrLoc.setText(LOC_NAME[vi] + "  \u2022  " + LOC_ABBR[vi] + "  \u2022  PREVIEW");
+        hdrLoc.setText(LOC_NAME[vi] + "  \u2022  " + LOC_ABBR[vi]);
         hdrDate.setText(d.format(DATE_FMT));
         hdrJumuah.setVisibility(d.getDayOfWeek() == DayOfWeek.FRIDAY ? View.VISIBLE : View.GONE);
         footerText.setText("Preview of " + LOC_NAME[vi] + "  \u2022  your alarms and settings are unchanged\n"
@@ -1518,7 +1522,7 @@ public class M extends Activity {
         if (r == null) {
             boolean loading = vi == 0 && !YearMonth.from(d).toString().equals(pvDubaiYm);
             heroCard.setBackground(U.heroBg(this, U.ACCENT));
-            heroBadge.setText(loading ? "LOADING TIMES" : "NO TIMES FOR TODAY");
+            heroBadge.setText((loading ? "LOADING TIMES" : "NO TIMES FOR TODAY") + "  \u2022  PREVIEW");
             heroBadge.setTextColor(U.ACCENT_TXT);
             heroBadge.setBackground(U.round(U.ACCENT_SOFT, 0, U.dp(this, 99)));
             heroName.setText(LOC_NAME[vi]);
@@ -1552,7 +1556,7 @@ public class M extends Activity {
         int accent = col(idx);
 
         heroCard.setBackground(U.heroBg(this, accent));
-        heroBadge.setText(afterIsha && tt != null ? "TOMORROW \u2022 FAJR" : "NEXT PRAYER");
+        heroBadge.setText((afterIsha && tt != null ? "TOMORROW \u2022 FAJR" : "NEXT PRAYER") + "  \u2022  PREVIEW");
         heroBadge.setTextColor(accent);
         heroBadge.setBackground(U.round(U.blend(U.CARD, accent, 0.22f), 0, U.dp(this, 99)));
         if (target == 0) {
