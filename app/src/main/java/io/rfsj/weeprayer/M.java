@@ -1089,9 +1089,10 @@ public class M extends Activity {
         if (r != null) {
             int nx = 5;
             for (int i = 4; i >= 0; i--) if (P.at(d, r[i + 1]) > now) nx = i;
-            for (int i = 0; i < 5; i++) b.append(termLine(i == nx, P.name(i, d), r[i + 1], P.at(d, r[i + 1]), now));
-            String[] n = P.row(l, d.plusDays(1));
-            if (nx == 5 && n != null) b.append(termLine(true, P.name(0, d.plusDays(1)), n[1], P.at(d.plusDays(1), n[1]), now));
+            LocalDate td = d;
+            String[] tr = r, n = P.row(l, d.plusDays(1));
+            if (nx == 5 && n != null) { td = d.plusDays(1); tr = n; nx = 0; }   // after Isha: tomorrow's table, Fajr next
+            for (int i = 0; i < 5; i++) b.append(termLine(i == nx, P.name(i, td), tr[i + 1], P.at(td, tr[i + 1]), now));
             long q = P.lastThird(l, now);
             if (q != 0 && on(this, "l3", false)) b.append('\n').append(termLine(false, "Last 1/3", P.hm(q), q, now));
         } else b.append(fresh(this) ? "no times for today" : "no data for " + ym());
