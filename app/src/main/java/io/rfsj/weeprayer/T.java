@@ -24,6 +24,11 @@ public class T extends BroadcastReceiver {
         if (M.OVD.equals(a)) { M.cancelNote(c); return; }
         if (M.DISMISS.equals(a)) { M.dismissTimers(c); return; }
         if (M.TEST.equals(a)) { M.cancelNote(c); M.alert(c, "Test reminder", "Your before-iqamah reminder sounds like this", M.col(2), M.rings(c, "rir"), 30000); return; }
+        if (M.SD.equals(a) || M.SDL.equals(a)) {
+            final PendingResult r = goAsync();
+            if (M.SD.equals(a)) M.sdOpen(c, r::finish); else M.sdLeft(c, r::finish);
+            return;
+        }
         if (M.MINUTE.equals(a)) { W.render(c); return; }
         long key = 0;
         if (M.EVT.equals(a)) {
@@ -72,7 +77,9 @@ public class T extends BroadcastReceiver {
             } else if (k == 5) {
                 M.stopAlert(c);
             } else if (k == 6) {
-                M.dndOn(c, target + M.val(c, "dnda", 35, 1, 120) * 60000L);
+                long until = target + M.val(c, "dnda", 35, 1, 120) * 60000L;
+                M.dndOn(c, until);
+                if (!third) M.sdArm(c, iqAt, until);
             } else if (k == 7) {
                 M.dndOff(c);
             }

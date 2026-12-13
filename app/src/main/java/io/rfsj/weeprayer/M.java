@@ -13,6 +13,10 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
 import android.graphics.Canvas;
 import android.graphics.Typeface;
 import android.graphics.drawable.BitmapDrawable;
@@ -21,6 +25,8 @@ import android.media.AudioAttributes;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.PowerManager;
 import android.provider.AlarmClock;
 import android.provider.Settings;
@@ -511,6 +517,83 @@ public class M extends Activity {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         if (nm.isNotificationPolicyAccessGranted()) nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL);
         p.edit().putBoolean("dndon", false).apply();
+    }
+
+    // ---------- Smart DND off: learning step (see docs/smart-dnd.md) ----------
+    static final String SD = "io.rfsj.weeprayer.SD", SDL = "io.rfsj.weeprayer.SDL";
+    static final int SDN = 102;
+
+    /** Arms the exit window at iqamah + 10 min, only if that is before DND would end anyway. */
+    static void sdArm(Context c, long iqAt, long until) {
+        long at = iqAt + 600000L;
+        if (!on(c, "sd", false) || at >= until) return;
+        set(c, at, PendingIntent.getBroadcast(c, 8, new Intent(c, T.class).setAction(SD), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+    }
+
+    /** One reading of the phone's step counter (-1 if it has none, no permission, or no answer in 3 s). Reads on the main thread. */
+    static void steps(Context c, java.util.function.LongConsumer cb) {
+        final SensorManager sm = c.getSystemService(SensorManager.class);
+        Sensor s = sm.getDefaultSensor(Sensor.TYPE_STEP_COUNTER);
+        if (s == null) { cb.accept(-1); return; }
+        final boolean[] done = new boolean[1];
+        final SensorEventListener l = new SensorEventListener() {
+            @Override public void onSensorChanged(SensorEvent e) {
+                if (done[0]) return;
+                done[0] = true; sm.unregisterListener(this); cb.accept((long) e.values[0]);
+            }
+            @Override public void onAccuracyChanged(Sensor x, int a) { }
+        };
+        sm.registerListener(l, s, SensorManager.SENSOR_DELAY_NORMAL);
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            if (done[0]) return;
+            done[0] = true; sm.unregisterListener(l); cb.accept(-1);
+        }, 3000);
+    }
+
+    /** Window opens: while still learning (threshold 0) take the baseline and ask to be told when the user leaves. */
+    static void sdOpen(Context c, Runnable end) {
+        SharedPreferences p = sp(c);
+        if (!on(c, "sd", false) || !p.getBoolean("dndon", false) || val(c, "sdt", 0, 0, 300) > 0) { end.run(); return; }
+        steps(c, v -> {
+            if (v >= 0) {
+                p.edit().putLong("sdb", v).apply();
+                NotificationManager nm = c.getSystemService(NotificationManager.class);
+                nm.createNotificationChannel(new NotificationChannel("sd", "Smart DND learning", NotificationManager.IMPORTANCE_LOW));
+                nm.notify(SDN, new Notification.Builder(c, "sd")
+                        .setSmallIcon(R.drawable.ic_stat)
+                        .setContentTitle("Smart DND is learning")
+                        .setContentText("Tap Left once you are out of the masjid. DND ends then.")
+                        .setTimeoutAfter(Math.max(1000, p.getLong("dnduntil", 0) - System.currentTimeMillis()))
+                        .addAction(new Notification.Action.Builder((Icon) null, "Left", PendingIntent.getBroadcast(c, 9,
+                                new Intent(c, T.class).setAction(SDL), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE)).build())
+                        .build());
+            }
+            end.run();
+        });
+    }
+
+    /** Left tapped: record the steps since the baseline, end DND, and after 3 exits set the threshold to the largest count plus a margin. */
+    static void sdLeft(Context c, Runnable end) {
+        c.getSystemService(NotificationManager.class).cancel(SDN);
+        SharedPreferences p = sp(c);
+        final long b = p.getLong("sdb", -1);
+        steps(c, v -> {
+            SharedPreferences.Editor ed = p.edit().remove("sdb").putLong("dnduntil", 0);
+            if (b >= 0 && v >= b) {   // a lower reading means the phone rebooted, so the count is unusable
+                String l = p.getString("sdl", "");
+                l = (l.isEmpty() ? "" : l + ",") + (v - b);
+                ed.putString("sdl", l);
+                String[] a = l.split(",");
+                if (a.length >= 3) {
+                    int mx = 0;
+                    for (String x : a) mx = Math.max(mx, Integer.parseInt(x));
+                    ed.putInt("sdt", Math.min(300, Math.max(30, mx + Math.max(10, mx / 5))));
+                }
+            }
+            ed.apply();
+            dndOff(c);
+            end.run();
+        });
     }
 
     static String fmt(Context c, String hm) {
@@ -1952,7 +2035,7 @@ public class M extends Activity {
 
     void toast(String t) { android.widget.Toast.makeText(this, t, 1).show(); }
 
-    static final List<String> SKIP = Arrays.asList("d", "m", "e", "w", "te", "tl", "dnduntil", "dndon", "setup");
+    static final List<String> SKIP = Arrays.asList("d", "m", "e", "w", "te", "tl", "dnduntil", "dndon", "setup", "sdb");
 
     /** Settings as JSON; transient state (times cache, errors, DND timers) is left out. */
     String bk() throws org.json.JSONException {
