@@ -1,2 +1,3 @@
 - Rename the single-letter classes (M, P, T, S, L, K, W, O, V, U, A) to descriptive names, after the open alarm PR is merged. Update ARCHITECTURE.md, the manifest and the ProGuard rules in the same commit.
 - Add a button that marks a time as incorrect and lets the user suggest one; offer the Khaleej Times fallback (the `kt` preference, off by default) from there.
+- TV build: D-pad focus styling, alarm screen dismiss by key, Leanback manifest entries, hide settings rows that do not exist on TV. See [docs/tv-build.md](docs/tv-build.md).
