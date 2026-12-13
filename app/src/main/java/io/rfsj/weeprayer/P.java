@@ -238,7 +238,8 @@ final class P {
         if (t != null) for (int i = 0; i < 5; i++) seq.add(new String[]{name(i, d.plusDays(1)), t[i + 1], "" + at(d.plusDays(1), t[i + 1])});
         int nx = 5;
         for (int i = 4; i >= 0; i--) if (at(d, r[i + 1]) > now) nx = i;
-        int from = n >= 5 ? 0 : nx, to = n >= 5 ? Math.min(seq.size(), nx == 5 ? 6 : 5) : Math.min(seq.size(), nx + n);
+        boolean roll = n >= 5 && nx == 5 && t != null;   // after Isha the full list moves on to tomorrow
+        int from = roll ? 5 : n >= 5 ? 0 : nx, to = roll ? 10 : n >= 5 ? 5 : Math.min(seq.size(), nx + n);
         for (int k = from; k < to; k++) out.add(new String[]{seq.get(k)[0], seq.get(k)[1], seq.get(k)[2], k == nx ? "1" : "0"});
         if (out.isEmpty()) out.add(new String[]{seq.get(4)[0], seq.get(4)[1], seq.get(4)[2], "0"});
         return out;
