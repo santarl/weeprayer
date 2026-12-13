@@ -1864,6 +1864,11 @@ public class M extends Activity {
         relCard.addView(kaBtn);
         f.addView(relCard);
 
+        f.addView(U.sectionLabel(this, "Backup"));
+        LinearLayout bkCard = U.card(this);
+        bkCard.addView(backupRow());
+        f.addView(bkCard);
+
         // 8. Test & Tools
         f.addView(U.sectionLabel(this, "Tools & Timetable"));
         LinearLayout offCard = U.card(this);
@@ -1943,6 +1948,84 @@ public class M extends Activity {
         showConfig(config);
         mainV.postDelayed(tick, 1000);
         confV.post(() -> cfgSv.scrollTo(0, y));
+    }
+
+    void toast(String t) { android.widget.Toast.makeText(this, t, 0).show(); }
+
+    static final List<String> SKIP = Arrays.asList("d", "m", "e", "w", "te", "tl", "dnduntil", "dndon", "setup");
+
+    /** Settings as JSON; transient state (times cache, errors, DND timers) is left out. */
+    String bk() throws org.json.JSONException {
+        org.json.JSONObject o = new org.json.JSONObject();
+        for (java.util.Map.Entry<String, ?> e : sp(this).getAll().entrySet())
+            if (!SKIP.contains(e.getKey())) o.put(e.getKey(), e.getValue());
+        return o.toString();
+    }
+
+    static String undo; // settings as they were before the last import
+
+    void restore(String j, boolean keep) {
+        try {
+            String was = bk();
+            org.json.JSONObject o = new org.json.JSONObject(j);
+            SharedPreferences.Editor ed = sp(this).edit();
+            for (String k : sp(this).getAll().keySet())
+                if (!o.has(k) && !SKIP.contains(k)) ed.remove(k);
+            for (java.util.Iterator<String> it = o.keys(); it.hasNext(); ) {
+                String k = it.next();
+                Object v = o.get(k), old = sp(this).getAll().get(k);
+                if (v instanceof Boolean) ed.putBoolean(k, (Boolean) v);
+                else if (v instanceof String) ed.putString(k, (String) v);
+                else if (v instanceof Double || old instanceof Float) ed.putFloat(k, ((Number) v).floatValue());
+                else if (v instanceof Long || old instanceof Long) ed.putLong(k, ((Number) v).longValue());
+                else ed.putInt(k, ((Number) v).intValue());
+            }
+            ed.apply();
+            undo = keep ? was : null;
+            after(this);
+            toast(keep ? "Imported" : "Restored");
+            themeChanged(true);
+        } catch (Exception e) { toast("Not a valid backup"); }
+    }
+
+    /** Export and Import pills; the tapped one expands into File and Clipboard. */
+    View backupRow() {
+        LinearLayout r = new LinearLayout(this);
+        r.setPadding(U.dp(this, 16), U.dp(this, 13), U.dp(this, 16), U.dp(this, 14));
+        final U.Flow fl = new U.Flow(this);
+        r.addView(fl, new LinearLayout.LayoutParams(-1, -2));
+        final int[] m = {-1};
+        new Runnable() {
+            @Override public void run() {
+                fl.removeAllViews();
+                for (int i = 0; i < 2; i++) {
+                    final int k = i;
+                    fl.addView(bkPill((k == 0 ? "Export" : "Import") + (m[0] == k ? "" : " \u203A"), m[0] == k, v -> { m[0] = m[0] == k ? -1 : k; run(); }));
+                }
+                if (undo != null) fl.addView(bkPill("Undo", false, v -> { String u = undo; undo = null; restore(u, false); }));
+                if (m[0] < 0) return;
+                final boolean ex = m[0] == 0;
+                fl.addView(bkPill("File", false, v -> startActivityForResult(ex
+                        ? new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json").putExtra(Intent.EXTRA_TITLE, "weeprayer.json")
+                        : new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), ex ? 7 : 8)));
+                fl.addView(bkPill("Clipboard", false, v -> {
+                    android.content.ClipboardManager cm = getSystemService(android.content.ClipboardManager.class);
+                    try {
+                        if (ex) { cm.setPrimaryClip(android.content.ClipData.newPlainText("weeprayer", bk())); toast("Copied"); }
+                        else restore(cm.getPrimaryClip().getItemAt(0).coerceToText(this).toString(), true);
+                    } catch (Exception e) { toast("Failed"); }
+                }));
+            }
+        }.run();
+        return r;
+    }
+
+    TextView bkPill(String s, boolean on, View.OnClickListener l) {
+        TextView t = U.txt(this, s, 12.5f, on ? U.ACCENT_TXT : U.TXT_DIM, true);
+        t.setPadding(U.dp(this, 12), U.dp(this, 7), U.dp(this, 12), U.dp(this, 7));
+        t.setBackground(U.round(on ? U.ACCENT_SOFT : 0, on ? 0 : U.STROKE, U.dp(this, 99)));
+        t.setOnClickListener(l);
+        return t;
     }
 
     /** The selected theme and a "More" pill; More reveals three more at a time and moves itself to the end. Rebuilding the screen resets it. */
@@ -2220,6 +2303,22 @@ public class M extends Activity {
 
     @Override protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if ((req == 7 || req == 8) && res == RESULT_OK && data != null && data.getData() != null) {
+            try {
+                if (req == 7) {
+                    try (java.io.OutputStream o = getContentResolver().openOutputStream(data.getData())) { o.write(bk().getBytes("UTF-8")); }
+                    toast("Exported");
+                } else {
+                    ByteArrayOutputStream bo = new ByteArrayOutputStream();
+                    try (InputStream in = getContentResolver().openInputStream(data.getData())) {
+                        byte[] b = new byte[4096];
+                        for (int n; (n = in.read(b)) > 0; ) bo.write(b, 0, n);
+                    }
+                    restore(bo.toString("UTF-8"), true);
+                }
+            } catch (Exception e) { toast("Failed"); }
+            return;
+        }
         if (req != PICK_SOUND || res != RESULT_OK || data == null) return;
         Uri u = data.getParcelableExtra(android.media.RingtoneManager.EXTRA_RINGTONE_PICKED_URI);
         if (u == null) return;
