@@ -4,6 +4,8 @@ This file is read by coding agents (Claude Code, Codex, Cursor, Copilot, etc.).
 It is **mandatory**, not advice. The maintainer is **santarl** ("snta").
 Human contributors: the same rules are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
+Code map: [ARCHITECTURE.md](ARCHITECTURE.md). Read it before opening large files.
+
 weeprayer is a tiny, pure-Java Android app with no libraries. It is small on
 purpose, and every change is reviewed by hand. A large pull request that
 changes many things at once cannot be reviewed or safely merged, and it gets
