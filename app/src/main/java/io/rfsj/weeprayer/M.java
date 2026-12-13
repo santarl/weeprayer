@@ -1959,6 +1959,7 @@ public class M extends Activity {
         org.json.JSONObject o = new org.json.JSONObject();
         for (java.util.Map.Entry<String, ?> e : sp(this).getAll().entrySet())
             if (!SKIP.contains(e.getKey())) o.put(e.getKey(), e.getValue());
+        try { o.put("_v", getPackageManager().getPackageInfo(getPackageName(), 0).versionName); } catch (Exception e) { } // release number, or staging-<sha>
         return o.toString();
     }
 
@@ -1969,11 +1970,13 @@ public class M extends Activity {
             String was = bk();
             org.json.JSONObject o = new org.json.JSONObject(j);
             SharedPreferences.Editor ed = sp(this).edit();
+            String from = o.has("_v") ? " from " + o.optString("_v") : "";
             int kept = 0;
             for (String k : sp(this).getAll().keySet())
                 if (!o.has(k) && !SKIP.contains(k)) { if (keep) kept++; else ed.remove(k); } // only Undo is an exact restore
             for (java.util.Iterator<String> it = o.keys(); it.hasNext(); ) {
                 String k = it.next();
+                if (k.equals("_v")) continue;
                 Object v = o.get(k), old = sp(this).getAll().get(k);
                 if (v instanceof Boolean) ed.putBoolean(k, (Boolean) v);
                 else if (v instanceof String) ed.putString(k, (String) v);
@@ -1984,7 +1987,7 @@ public class M extends Activity {
             ed.apply();
             undo = keep ? was : null;
             after(this);
-            toast(!keep ? "Restored" : kept > 0 ? "Imported; " + kept + " settings not in the backup were kept" : "Imported");
+            toast(!keep ? "Restored" : "Imported" + from + (kept > 0 ? "; " + kept + " settings not in the backup were kept" : ""));
             themeChanged(true);
         } catch (Exception e) { toast("Not a valid backup"); }
     }
