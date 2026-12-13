@@ -128,7 +128,7 @@ public class M extends Activity {
     TextView tomorrowTime, l3Time, l3Left, footerText, schedTitle;
 
     // Reminder rows in Settings
-    View azSoundRow, riSoundRow, rimRow;
+    View azSoundRow, riSoundRow, rimRow, sdRow, sdtRow;
     /** Settings controls that must redraw from the prefs when Settings opens. */
     final List<Runnable> repaints = new ArrayList<>();
     boolean setupAfterNotif, awaitingBattery;
@@ -1884,6 +1884,14 @@ public class M extends Activity {
         dndaRow = stepperRow("dnda", 35, 1, 120, "Turn off after Azaan", "Minutes after azaan");
         dndCard.addView(dndaRow);
         dndCard.addView(U.divider(this));
+        if (getSystemService(SensorManager.class).getDefaultSensor(Sensor.TYPE_STEP_COUNTER) != null) {   // hidden on phones without a step counter
+            sdRow = switchRow("sd", false, "Smart DND off (experimental)", "Ends DND early once you have walked out of the masjid");
+            dndCard.addView(sdRow);
+            dndCard.addView(U.divider(this));
+            sdtRow = stepperRow("sdt", 0, 0, 300, "Steps to confirm exit", "0 = still learning. About 0.75 m per step, so 60 steps is roughly 45 m");
+            dndCard.addView(sdtRow);
+            dndCard.addView(U.divider(this));
+        }
         dndBadge = U.pill(this, "", U.ACCENT_SOFT, 0, U.ACCENT_TXT, 11f);
         dndCard.addView(permRow("Do Not Disturb access", "System permission to toggle DND", dndBadge,
                 v -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))));
@@ -2301,6 +2309,7 @@ public class M extends Activity {
             sp(this).edit().putBoolean(key, isOn).apply();
             if (key.equals("sys")) { v.post(() -> themeChanged(true)); return; }
             if (key.equals("off")) { after(this); v.post(() -> themeChanged(true)); return; }
+            if (key.equals("sd") && isOn) { sp(this).edit().putBoolean(key, false).apply(); v.post(this::sdAsk); return; }
             if (isOn && (key.equals("az") || key.equals("ri") || key.equals("np") || key.equals("ti") || key.equals("ka"))) askNotif();
             if (key.equals("ka")) keep(this);
             if (key.equals("dnd") && !isOn) {
@@ -2314,6 +2323,24 @@ public class M extends Activity {
         r.setOnClickListener(v -> { if (r.isEnabled()) sw.toggle(); });
         r.addView(sw);
         return r;
+    }
+
+    /** Experimental-feature warning; the switch only turns on from here, like the alarm sound warning it follows. */
+    void sdAsk() {
+        new AlertDialog.Builder(this)
+                .setTitle("Experimental feature")
+                .setMessage("Smart DND off counts your steps after prayer and ends Do Not Disturb once you have walked away from the masjid. "
+                        + "It first learns from you: for a few prayers it asks you to tap Left when you leave. It may not be accurate. "
+                        + "If it ends DND too early or never does, turn it off.\n\n"
+                        + "Android will ask for the Physical activity permission to read the step counter. Suggestions and bug reports are welcome; contact the developer.")
+                .setPositiveButton("Turn on", (d, w) -> {
+                    sp(this).edit().putBoolean("sd", true).apply();
+                    if (Build.VERSION.SDK_INT >= 29 && checkSelfPermission("android.permission.ACTIVITY_RECOGNITION") != PackageManager.PERMISSION_GRANTED)
+                        requestPermissions(new String[]{"android.permission.ACTIVITY_RECOGNITION"}, 2);
+                })
+                .setNegativeButton("Cancel", null)
+                .setOnDismissListener(d -> themeChanged(true))
+                .show();
     }
 
     /** The timer type changes what gets scheduled and which rows apply. */
@@ -2590,6 +2617,7 @@ public class M extends Activity {
         en(leadRow, on(this, "np", true) || on(this, "l3r", false));
         en(dndbRow, d);
         en(dndaRow, d);
+        if (sdRow != null) { en(sdRow, d); en(sdtRow, d && on(this, "sd", false)); }
         en(kaBtn, on(this, "ka", false));
         boolean clock = clockTimer(this);
         en(dtRow, clock);
