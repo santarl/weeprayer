@@ -218,13 +218,18 @@ public class M extends Activity {
             l = P.load(get(URL), ym());
             if (l == null) why = "the data branch has no " + ym() + " yet";
         } catch (Exception e) { why = "data branch: " + e; }
-        if (l == null) {
+        if (l == null && on(c, "kt", false)) {   // Khaleej Times directly: opt-in, the offline table below comes first
             try {
                 l = P.parse(get(KT), ym());
                 if (l == null) err = why + "; Khaleej Times did not parse";
                 else note = "Using Khaleej Times directly (the data branch is behind)";
             } catch (Exception e) { err = why + "; Khaleej Times: " + e; }
         }
+        if (l == null && !fresh(c)) {              // nothing stored for this month: calculate it
+            l = P.compute(ym());
+            l.addAll(P.compute(ym().plusMonths(1)));   // so tomorrow exists on the last day, like Adirampattinam
+            note = "Using the offline calculation (the data branch is behind)";
+        } else if (l == null) note = sp(c).getString("w", "");   // keep the stored table and what it says about itself
         SharedPreferences.Editor ed = sp(c).edit().putString("e", err).putString("w", note);
         if (l != null) ed.putString("d", String.join("\n", l)).putString("m", ym().toString()).putLong("f", System.currentTimeMillis());
         ed.apply();
@@ -239,7 +244,7 @@ public class M extends Activity {
         if (!dev(c) || (err.isEmpty() && behind.isEmpty())) { nm.cancel(DEV); return; }
         nm.createNotificationChannel(new NotificationChannel("dev", "Developer", NotificationManager.IMPORTANCE_DEFAULT));
         String title = err.isEmpty() ? "Check the workflow: the data branch is behind" : "Prayer times: could not fetch";
-        String text = err.isEmpty() ? behind + ". Using Khaleej Times directly." : err;
+        String text = err.isEmpty() ? behind + ". " + sp(c).getString("w", "").replace(" (the data branch is behind)", "") + "." : err;
         nm.notify(DEV, new Notification.Builder(c, "dev")
                 .setSmallIcon(R.drawable.ic_stat)
                 .setContentTitle(title)
@@ -1247,7 +1252,7 @@ public class M extends Activity {
 
         String preTxt = on(this, "np", true) ? "Countdown " + val(this, "lead", 20, 1, 180) + "m before Azaan" : "Countdown Off";
         String dndTxt = on(this, "dnd", false) ? "DND " + val(this, "dndb", 5, 1, 120) + "m/" + val(this, "dnda", 35, 1, 120) + "m" : "DND Off";
-        String srcTxt = isAdi ? "Siddiq Palli Timetable" : "Khaleej Times";
+        String srcTxt = isAdi ? "Siddiq Palli Timetable" : sp(this).getString("w", "").contains("offline") ? "Offline calculation" : "Khaleej Times";
         footerText.setText(preTxt + "  •  " + dndTxt + "\n" + srcTxt + " • Tap to configure");
 
         updateAlertBanner();
@@ -1909,7 +1914,7 @@ public class M extends Activity {
         abLp.topMargin = U.dp(this, 12);
         aboutCard.addView(U.txt(this, "Timetable Sources", 14f, U.TXT, true));
         TextView abBody = U.txt(this,
-                "• Dubai (GST): Monthly table from the data branch / Khaleej Times (default 10m iqamah).\n"
+                "• Dubai (GST): Monthly table from the data branch, or an offline calculation when it is behind (default 10m iqamah).\n"
                 + "• Adirampattinam (IST): Built-in Siddiq Palli timetable (14-08-1972, 10.21°N 79.25°E; Dhuhr 12:30, Shafi'i Asr; iqamah 30/20/20/7/20m).",
                 12.5f, U.TXT_DIM, false);
         abBody.setPadding(0, U.dp(this, 6), 0, 0);
