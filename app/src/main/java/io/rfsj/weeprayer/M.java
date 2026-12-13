@@ -1969,8 +1969,9 @@ public class M extends Activity {
             String was = bk();
             org.json.JSONObject o = new org.json.JSONObject(j);
             SharedPreferences.Editor ed = sp(this).edit();
+            int kept = 0;
             for (String k : sp(this).getAll().keySet())
-                if (!o.has(k) && !SKIP.contains(k)) ed.remove(k);
+                if (!o.has(k) && !SKIP.contains(k)) { if (keep) kept++; else ed.remove(k); } // only Undo is an exact restore
             for (java.util.Iterator<String> it = o.keys(); it.hasNext(); ) {
                 String k = it.next();
                 Object v = o.get(k), old = sp(this).getAll().get(k);
@@ -1983,7 +1984,7 @@ public class M extends Activity {
             ed.apply();
             undo = keep ? was : null;
             after(this);
-            toast(keep ? "Imported" : "Restored");
+            toast(!keep ? "Restored" : kept > 0 ? "Imported; " + kept + " settings not in the backup were kept" : "Imported");
             themeChanged(true);
         } catch (Exception e) { toast("Not a valid backup"); }
     }
