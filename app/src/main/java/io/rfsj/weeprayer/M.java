@@ -1950,7 +1950,7 @@ public class M extends Activity {
         confV.post(() -> cfgSv.scrollTo(0, y));
     }
 
-    void toast(String t) { android.widget.Toast.makeText(this, t, 0).show(); }
+    void toast(String t) { android.widget.Toast.makeText(this, t, 1).show(); }
 
     static final List<String> SKIP = Arrays.asList("d", "m", "e", "w", "te", "tl", "dnduntil", "dndon", "setup");
 
@@ -1971,13 +1971,14 @@ public class M extends Activity {
             org.json.JSONObject o = new org.json.JSONObject(j);
             SharedPreferences.Editor ed = sp(this).edit();
             String from = o.has("_v") ? " from " + o.optString("_v") : "";
-            int kept = 0;
+            int kept = 0, added = 0;
             for (String k : sp(this).getAll().keySet())
                 if (!o.has(k) && !SKIP.contains(k)) { if (keep) kept++; else ed.remove(k); } // only Undo is an exact restore
             for (java.util.Iterator<String> it = o.keys(); it.hasNext(); ) {
                 String k = it.next();
                 if (k.equals("_v")) continue;
                 Object v = o.get(k), old = sp(this).getAll().get(k);
+                if (old == null) added++;
                 if (v instanceof Boolean) ed.putBoolean(k, (Boolean) v);
                 else if (v instanceof String) ed.putString(k, (String) v);
                 else if (v instanceof Double || old instanceof Float) ed.putFloat(k, ((Number) v).floatValue());
@@ -1987,7 +1988,7 @@ public class M extends Activity {
             ed.apply();
             undo = keep ? was : null;
             after(this);
-            toast(!keep ? "Restored" : "Imported" + from + (kept > 0 ? "; " + kept + " settings not in the backup were kept" : ""));
+            toast(!keep ? "Restored" : "Imported" + from + (added > 0 ? "; " + added + " new" : "") + (kept > 0 ? (added > 0 ? ", " : "; ") + kept + " not in backup, kept" : ""));
             themeChanged(true);
         } catch (Exception e) { toast("Not a valid backup"); }
     }
