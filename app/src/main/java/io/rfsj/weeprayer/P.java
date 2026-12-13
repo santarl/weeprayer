@@ -134,6 +134,43 @@ final class P {
         return m + (f - m) * 2 / 3;
     }
 
+    /**
+     * Offline Dubai timetable, one line per day like the data branch. Dubai Awqaf: Fajr and Isha at 18.2 degrees, Dhuhr 2 min
+     * after the sun crosses the meridian, Maghrib 3 min after sunset, standard Asr. Lands within a minute of the published
+     * table (checked against December and the year's extremes), so it is a fallback, not a replacement.
+     */
+    static List<String> compute(YearMonth ym) {
+        final double lat = Math.toRadians(25.2048), lng = 55.2708;
+        List<String> out = new ArrayList<>();
+        for (int i = 1; i <= ym.lengthOfMonth(); i++) {
+            LocalDate d = ym.atDay(i);
+            double n = d.toEpochDay() - 10957;                      // days since J2000 at noon UT
+            double g = Math.toRadians((357.529 + 0.98560028 * n) % 360), q = (280.459 + 0.98564736 * n) % 360;
+            double sl = Math.toRadians((q + 1.915 * Math.sin(g) + 0.020 * Math.sin(2 * g)) % 360), ob = Math.toRadians(23.439 - 0.00000036 * n);
+            double ra = Math.toDegrees(Math.atan2(Math.cos(ob) * Math.sin(sl), Math.cos(sl))) / 15;
+            if (ra < 0) ra += 24;
+            double eq = q / 15 - ra;
+            if (eq > 12) eq -= 24; else if (eq < -12) eq += 24;
+            double dec = Math.asin(Math.sin(ob) * Math.sin(sl));
+            double noon = (16 - eq - lng / 15) * 60;                // minutes after midnight, UTC+4
+            double asr = Math.atan(1 / (1 + Math.tan(Math.abs(lat - dec))));
+            out.add(d + "," + hmOf((int) Math.floor(noon - ha(lat, dec, -18.2)))
+                    + "," + hmOf((int) Math.ceil(noon) + 2)
+                    + "," + hmOf((int) Math.ceil(noon + ha(lat, dec, Math.toDegrees(asr))))
+                    + "," + hmOf((int) Math.ceil(noon + ha(lat, dec, -0.833)) + 3)
+                    + "," + hmOf((int) Math.floor(noon + ha(lat, dec, -18.2))));
+        }
+        return out;
+    }
+
+    /** Minutes the sun takes from the meridian to reach the given altitude (degrees), at this latitude and declination. */
+    private static double ha(double lat, double dec, double altDeg) {
+        double c = (Math.sin(Math.toRadians(altDeg)) - Math.sin(lat) * Math.sin(dec)) / (Math.cos(lat) * Math.cos(dec));
+        return Math.toDegrees(Math.acos(c)) * 4;
+    }
+
+    private static String hmOf(int m) { return String.format(Locale.ROOT, "%02d:%02d", m / 60, m % 60); }
+
     /** True overnight (after Isha or before Fajr), when the last third is the next thing to happen. */
     static boolean nightNow(List<String> lines, long now) {
         LocalDate d = Instant.ofEpochMilli(now).atZone(Z).toLocalDate();
