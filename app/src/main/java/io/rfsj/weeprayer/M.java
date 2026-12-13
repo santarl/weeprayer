@@ -380,6 +380,11 @@ public class M extends Activity {
 
     // ---------- built-in countdown notification (silent, ticks by itself) ----------
     static void note(Context c, String title, String text, long when, long timeoutMs, int color) {
+        note(c, title, text, when, timeoutMs, color, false);
+    }
+
+    /** up = counts the time since `when` instead of down to it (and leaves the overlay alone). */
+    static void note(Context c, String title, String text, long when, long timeoutMs, int color, boolean up) {
         if (paused(c)) return;
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel("rem", "Prayer countdown", NotificationManager.IMPORTANCE_LOW));
@@ -394,14 +399,14 @@ public class M extends Activity {
                 .setWhen(when)
                 .setShowWhen(true)
                 .setUsesChronometer(true)
-                .setChronometerCountDown(true)
+                .setChronometerCountDown(!up)
                 .setTimeoutAfter(Math.max(1000, timeoutMs))
                 .setContentIntent(open(c));
         if (on(c, "ov", false))
             b.addAction(new Notification.Action.Builder((Icon) null, "Dismiss", PendingIntent.getBroadcast(c, 6,
                     new Intent(c, T.class).setAction(OVD), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE)).build());
         nm.notify(NOTE, b.build());
-        O.show(c, when, color, title);
+        if (!up) O.show(c, when, color, title);
     }
 
     static void cancelNote(Context c) { c.getSystemService(NotificationManager.class).cancel(NOTE); O.hide(); }

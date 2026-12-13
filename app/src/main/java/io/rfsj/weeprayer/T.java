@@ -80,8 +80,11 @@ public class T extends BroadcastReceiver {
                 if (fresh && !third && M.on(c, "iqa", false) && M.prayerOn(c, p))
                     M.alert(c, n + " Iqamah", "Iqamah is now", M.col(p), M.rings(c, "iqar"), 30000);
                 long upEnd = iqAt + M.val(c, "cum", 40, 1, 180) * 60000L;
-                if (!third && M.on(c, "cu", true) && now < upEnd)   // the alarm, if any, hides it while it rings
+                if (!third && M.on(c, "cu", true) && now < upEnd) {   // the alarm, if any, hides the overlay while it rings
                     O.showUp(c, target, upEnd, M.col(p), n, M.on(c, "iqa", false) && M.prayerOn(c, p) && fresh);
+                    if (M.on(c, "ti", true))   // replaces the iqamah countdown notification
+                        M.note(c, "Since " + n + " azaan", "Counting up since the azaan", target, upEnd - now, M.col(p), true);
+                }
             } else if (k == 6) {
                 long until = target + M.val(c, "dnda", 35, 1, 120) * 60000L;
                 M.dndOn(c, until);
