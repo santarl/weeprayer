@@ -102,7 +102,10 @@ public class W extends AppWidgetProvider {
         if (M.on(c, "wl3", false) && lines >= e.size() + (cd ? 1 : 0) + 1) {
             long q = P.lastThird(l, now);
             if (q != 0 && term) text(v, pkg, R.layout.wt_t, String.format(Locale.ROOT, "  %-8s%8s", "Last 1/3", M.fmt(c, P.hm(q))), sz, 0);
-            else if (q != 0) row(v, pkg, "  Last 1/3", M.fmt(c, P.hm(q)), sz, pc[6], pc[6]);
+            else if (q != 0) {
+                boolean soon = P.nightNow(l, now);   // accent only overnight, like the next prayer's row
+                row(v, pkg, "  Last 1/3", M.fmt(c, P.hm(q)), sz, soon ? pc[6] : pc[7], soon ? pc[6] : pc[8]);
+            }
         }
         return v;
     }
