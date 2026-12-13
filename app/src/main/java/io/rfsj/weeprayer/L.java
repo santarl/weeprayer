@@ -28,6 +28,7 @@ public class L extends Service {
 
     private final Handler h = new Handler(Looper.getMainLooper());
     private MediaPlayer mp;
+    private Intent page;                   // the alert as it was shown, so the auto-snooze can ring it again
     private PowerManager.WakeLock wl;
 
     @Override public IBinder onBind(Intent i) { return null; }
@@ -50,7 +51,7 @@ public class L extends Service {
         nm.deleteNotificationChannel("ringing");
         nm.cancel(M.ALERT); // clear any prior alert so fullScreenIntent always re-triggers cleanly
 
-        Intent page = new Intent(this, K.class)
+        page = new Intent(this, K.class)
                 .putExtra("t", title)
                 .putExtra("x", text)
                 .putExtra("c", color)
@@ -134,6 +135,7 @@ public class L extends Service {
     }
 
     private void finishAlert() {
+        if (M.on(this, "asn", false) && page != null) { M.snooze(this, page); return; } // nobody acted: snooze like the slide does
         silence();
         K.closeCurrent();
         stopForeground(Service.STOP_FOREGROUND_REMOVE);

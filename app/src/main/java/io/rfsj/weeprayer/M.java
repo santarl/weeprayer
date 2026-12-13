@@ -1902,6 +1902,8 @@ public class M extends Activity {
         f.addView(U.sectionLabel(this, "Alarm Screen"));
         LinearLayout snzCard = U.card(this);
         snzCard.addView(stepperRow("snz", 5, 1, 60, "Snooze time", "Minutes before the alarm rings again"));
+        snzCard.addView(U.divider(this));
+        snzCard.addView(switchRow("asn", false, "Auto-snooze", "If nobody acts, the alarm snoozes itself when it stops, until the iqamah"));
         f.addView(snzCard);
 
         // 3. Pre-Azaan Countdown
