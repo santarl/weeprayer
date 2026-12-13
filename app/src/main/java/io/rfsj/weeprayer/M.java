@@ -520,7 +520,7 @@ public class M extends Activity {
     }
 
     // ---------- Smart DND off: learning step (see docs/smart-dnd.md) ----------
-    static final String SD = "io.rfsj.weeprayer.SD", SDL = "io.rfsj.weeprayer.SDL";
+    static final String SD = "io.rfsj.weeprayer.SD", SDL = "io.rfsj.weeprayer.SDL", SDP = "io.rfsj.weeprayer.SDP", SDU = "io.rfsj.weeprayer.SDU";
     static final int SDN = 102;
 
     /** Arms the exit window at iqamah + 10 min, only if that is before DND would end anyway. */
@@ -550,15 +550,17 @@ public class M extends Activity {
         }, 3000);
     }
 
-    /** Window opens: while still learning (threshold 0) take the baseline and ask to be told when the user leaves. */
+    /** Window opens: take the baseline. Learning (threshold 0) asks to be told when the user leaves; otherwise start checking. */
     static void sdOpen(Context c, Runnable end) {
         SharedPreferences p = sp(c);
-        if (!on(c, "sd", false) || !p.getBoolean("dndon", false) || val(c, "sdt", 0, 0, 300) > 0) { end.run(); return; }
+        if (!on(c, "sd", false) || !p.getBoolean("dndon", false)) { end.run(); return; }
+        final boolean learn = val(c, "sdt", 0, 0, 300) == 0;
         steps(c, v -> {
-            if (v >= 0) {
+            if (v >= 0 && !learn) { p.edit().putLong("sdb", v).apply(); sdPollAt(c); }
+            else if (v >= 0) {
                 p.edit().putLong("sdb", v).apply();
                 NotificationManager nm = c.getSystemService(NotificationManager.class);
-                nm.createNotificationChannel(new NotificationChannel("sd", "Smart DND learning", NotificationManager.IMPORTANCE_LOW));
+                nm.createNotificationChannel(new NotificationChannel("sd", "Smart DND", NotificationManager.IMPORTANCE_LOW));
                 nm.notify(SDN, new Notification.Builder(c, "sd")
                         .setSmallIcon(R.drawable.ic_stat)
                         .setContentTitle("Smart DND is learning")
@@ -570,6 +572,55 @@ public class M extends Activity {
             }
             end.run();
         });
+    }
+
+    /** Next check in a minute, only if DND would still be on then. */
+    static void sdPollAt(Context c) {
+        long at = System.currentTimeMillis() + 60000L;
+        if (at >= sp(c).getLong("dnduntil", 0)) return;
+        set(c, at, PendingIntent.getBroadcast(c, 10, new Intent(c, T.class).setAction(SDP), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+    }
+
+    /** Once steps since the baseline reach the threshold, end DND early. A missing reading just retries; a reboot or a state that no longer fits stops checking and the timer ends DND as usual. */
+    static void sdPoll(Context c, Runnable end) {
+        SharedPreferences p = sp(c);
+        final long b = p.getLong("sdb", -1);
+        final int t = val(c, "sdt", 0, 0, 300);
+        if (!on(c, "sd", false) || !p.getBoolean("dndon", false) || b < 0 || t == 0) { p.edit().remove("sdb").apply(); end.run(); return; }
+        steps(c, v -> {
+            long w = v - b;
+            if (v < 0) sdPollAt(c);
+            else if (w < 0) p.edit().remove("sdb").apply();
+            else if (w < t) sdPollAt(c);
+            else {
+                long until = p.getLong("dnduntil", 0);
+                int g = p.getInt("sdg", 0);
+                p.edit().remove("sdb").putLong("dnduntil", 0).putInt("sdg", g + 1).apply();
+                dndOff(c);
+                if (g < 15) {   // Undo is offered for the first 15 automatic turn-offs
+                    NotificationManager nm = c.getSystemService(NotificationManager.class);
+                    nm.createNotificationChannel(new NotificationChannel("sd", "Smart DND", NotificationManager.IMPORTANCE_LOW));
+                    nm.notify(SDN + 1, new Notification.Builder(c, "sd")
+                            .setSmallIcon(R.drawable.ic_stat)
+                            .setContentTitle("DND turned off early")
+                            .setContentText("Tap Undo if you are still in the masjid.")
+                            .setTimeoutAfter(10 * 60000L)
+                            .addAction(new Notification.Action.Builder((Icon) null, "Undo", PendingIntent.getBroadcast(c, 11,
+                                    new Intent(c, T.class).setAction(SDU).putExtra("u", until).putExtra("n", w),
+                                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE)).build())
+                            .build());
+                }
+            }
+            end.run();
+        });
+    }
+
+    /** Undo: DND goes back on until it would have ended, and the threshold rises past the steps that fooled it. */
+    static void sdUndo(Context c, Intent i) {
+        c.getSystemService(NotificationManager.class).cancel(SDN + 1);
+        long u = i.getLongExtra("u", 0), n = i.getLongExtra("n", 0);
+        if (u > System.currentTimeMillis()) dndOn(c, u);
+        sp(c).edit().putInt("sdt", (int) Math.min(300, Math.max(val(c, "sdt", 0, 0, 300), n + Math.max(10, n / 5)))).apply();
     }
 
     /** Left tapped: record the steps since the baseline, end DND, and after 3 exits set the threshold to the largest count plus a margin. */

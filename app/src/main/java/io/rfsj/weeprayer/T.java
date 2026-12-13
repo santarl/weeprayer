@@ -24,9 +24,10 @@ public class T extends BroadcastReceiver {
         if (M.OVD.equals(a)) { M.cancelNote(c); return; }
         if (M.DISMISS.equals(a)) { M.dismissTimers(c); return; }
         if (M.TEST.equals(a)) { M.cancelNote(c); M.alert(c, "Test reminder", "Your before-iqamah reminder sounds like this", M.col(2), M.rings(c, "rir"), 30000); return; }
-        if (M.SD.equals(a) || M.SDL.equals(a)) {
+        if (M.SDU.equals(a)) { M.sdUndo(c, i); return; }
+        if (M.SD.equals(a) || M.SDL.equals(a) || M.SDP.equals(a)) {
             final PendingResult r = goAsync();
-            if (M.SD.equals(a)) M.sdOpen(c, r::finish); else M.sdLeft(c, r::finish);
+            if (M.SD.equals(a)) M.sdOpen(c, r::finish); else if (M.SDP.equals(a)) M.sdPoll(c, r::finish); else M.sdLeft(c, r::finish);
             return;
         }
         if (M.MINUTE.equals(a)) { W.render(c); return; }
