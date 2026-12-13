@@ -68,6 +68,17 @@ public class W extends AppWidgetProvider {
             return v;
         }
 
+        if (h < 40 || w < 48) {   // too small for a card: only the countdown (or the name), shrinking with the widget
+            String[] x = e.get(0);
+            int pd = (int) (Math.max(1, Math.min(12, Math.min(w, h) / 6)) * c.getResources().getDisplayMetrics().density);
+            v.setViewPadding(term ? R.id.root : R.id.pad, pd, pd, pd, pd);
+            float px = pd / c.getResources().getDisplayMetrics().density;
+            float a = w - 2 * px, b = h - 2 * px;
+            if (cd && x[3].equals("1")) chrono(v, pkg, lay(term, R.layout.w_cc, R.layout.wt_cc), Long.parseLong(x[2]), now, Math.max(4f, Math.min(14f, Math.min(a / 4.4f, b / 1.3f))), "%s", term ? 0 : pc[6]);
+            else text(v, pkg, lay(term, R.layout.w_big, R.layout.wt_big), x[0], Math.max(4f, Math.min(14f, Math.min(a / (x[0].length() * 0.62f), b / 1.3f))), term ? 0 : pc[7]);
+            return v;
+        }
+
         if (e.size() == 1) {
             String[] x = e.get(0);
             long t = Long.parseLong(x[2]);
