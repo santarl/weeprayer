@@ -7,8 +7,10 @@ import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
+import android.os.Build;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
@@ -203,6 +205,16 @@ final class U {
         GradientDrawable base = round(fill, stroke, dp(c, rDp));
         GradientDrawable mask = round(0xFFFFFFFF, 0, dp(c, rDp));
         return new RippleDrawable(ColorStateList.valueOf(light ? 0x22000000 : 0x33FFFFFF), base, mask);
+    }
+
+    /** Light tick for a button press. Follows the system touch-feedback setting; no permission needed. */
+    static void tap(View v) { v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); }
+
+    /** Tick for a switch flip: the distinct on/off feel on Android 14+, a plain tick before that. */
+    static void tog(View v, boolean on) {
+        v.performHapticFeedback(Build.VERSION.SDK_INT >= 34
+                ? (on ? HapticFeedbackConstants.TOGGLE_ON : HapticFeedbackConstants.TOGGLE_OFF)
+                : HapticFeedbackConstants.VIRTUAL_KEY);
     }
 
     static int blend(int base, int overlay, float ratio) {

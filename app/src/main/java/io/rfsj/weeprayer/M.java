@@ -1047,6 +1047,7 @@ public class M extends Activity {
         mode.setBackground(U.ripple(this, U.CARD, U.STROKE, 14));
         mode.setContentDescription(U.light ? "Switch to dark mode" : "Switch to light mode");
         mode.setOnClickListener(v -> {
+            U.tap(v);
             sp(this).edit().putBoolean("lm", !U.light).putBoolean("sys", false).apply(); // a manual pick ends Follow system
             themeChanged(false);
         });
@@ -1197,7 +1198,7 @@ public class M extends Activity {
             bell.setPadding(U.dp(this, 10), U.dp(this, 10), U.dp(this, 10), U.dp(this, 10));
             bell.setBackground(U.ripple(this, 0, 0, 20));
             bell.setOnClickListener(v -> {
-                v.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+                U.tap(v);
                 int m = sp(this).getInt("pm", 31) ^ (1 << k);
                 sp(this).edit().putInt("pm", m).apply();
                 if ((m >> k & 1) == 1) askNotif();
@@ -1249,8 +1250,7 @@ public class M extends Activity {
         l3Bell = new ImageView(this);
         l3Bell.setPadding(U.dp(this, 10), U.dp(this, 10), U.dp(this, 10), U.dp(this, 10));
         l3Bell.setBackground(U.ripple(this, 0, 0, 20));
-        l3Bell.setOnClickListener(v -> {
-            v.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+        l3Bell.setOnClickListener(v -> { // the switch it flips already gives the haptic
             boolean next = !on(this, "l3r", false);
             if (next) askNotif();
             // the Settings switch writes the pref, reschedules and redraws, so the two cannot disagree
@@ -2297,7 +2297,7 @@ public class M extends Activity {
         TextView t = U.txt(this, s, 12.5f, on ? U.ACCENT_TXT : U.TXT_DIM, true);
         t.setPadding(U.dp(this, 12), U.dp(this, 7), U.dp(this, 12), U.dp(this, 7));
         t.setBackground(U.round(on ? U.ACCENT_SOFT : 0, on ? 0 : U.STROKE, U.dp(this, 99)));
-        t.setOnClickListener(l);
+        t.setOnClickListener(v -> { U.tap(v); l.onClick(v); });
         return t;
     }
 
@@ -2344,6 +2344,7 @@ public class M extends Activity {
         t.setBackground(U.round(sel ? p[5] : p[0], sel ? 0 : U.STROKE, U.dp(this, 99)));
         t.setOnClickListener(v -> {
             if (sel) return;
+            U.tap(v);
             sp(this).edit().putInt(key, i).apply();
             W.all(this);
             themeChanged(true);
@@ -2482,6 +2483,7 @@ public class M extends Activity {
         U.styleSwitch(sw);
         sw.setChecked(on(this, key, def));
         sw.setOnCheckedChangeListener((v, isOn) -> {
+            U.tog(v, isOn);
             if (key.equals("sys") && !isOn) sp(this).edit().putBoolean("lm", U.light).apply(); // stay as shown
             sp(this).edit().putBoolean(key, isOn).apply();
             if (key.equals("sys") || key.equals("hc")) { v.post(() -> themeChanged(true)); return; }
@@ -2555,8 +2557,8 @@ public class M extends Activity {
         };
         paint.run();
 
-        bOn.setOnClickListener(v -> { sp(this).edit().putBoolean(key, true).apply(); paint.run(); W.all(this); changed(key); });
-        bOff.setOnClickListener(v -> { sp(this).edit().putBoolean(key, false).apply(); paint.run(); W.all(this); changed(key); });
+        bOn.setOnClickListener(v -> { U.tap(v); sp(this).edit().putBoolean(key, true).apply(); paint.run(); W.all(this); changed(key); });
+        bOff.setOnClickListener(v -> { U.tap(v); sp(this).edit().putBoolean(key, false).apply(); paint.run(); W.all(this); changed(key); });
         r.addView(seg);
         return r;
     }
@@ -2657,6 +2659,7 @@ public class M extends Activity {
         for (int i = 0; i < 3; i++) {
             final int pick = i;
             b[i].setOnClickListener(v -> {
+                U.tap(v);
                 SharedPreferences.Editor e = sp(this).edit().putBoolean(enKey, pick != 0);
                 if (pick != 0) e.putBoolean(ringKey, pick == 2);
                 e.apply();
@@ -2727,6 +2730,7 @@ public class M extends Activity {
 
         minus.setOnClickListener(v -> {
             if (!r.isEnabled()) return;
+            U.tap(v);
             int cur = val(this, key, def, min, max);
             int next = Math.max(min, cur - 1);
             sp(this).edit().putInt(key, next).apply();
@@ -2734,6 +2738,7 @@ public class M extends Activity {
         });
         plus.setOnClickListener(v -> {
             if (!r.isEnabled()) return;
+            U.tap(v);
             int cur = val(this, key, def, min, max);
             int next = Math.min(max, cur + 1);
             sp(this).edit().putInt(key, next).apply();
