@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build the staging APK on GitHub and install it on your phone over adb.
 #
-#   tools/staging-install.sh            run the "staging" workflow, wait, download the APK, adb install it
+#   tools/staging-install.sh            build the CURRENT git branch on GitHub (staging workflow), wait, download the APK, adb install it
 #   tools/staging-install.sh --latest   skip the build: install the newest staging pre-release
 #   tools/staging-install.sh --old      pick any earlier release (staging or v-release) to install
 #   tools/staging-install.sh --delete   delete staging pre-releases (one, several, or all but the newest)
@@ -10,11 +10,11 @@
 # Device: $WEEPRAYER_ADB if set (an adb serial, e.g. adb-XXXX._adb-tls-connect._tcp), otherwise the one
 # saved on the first run in ~/.config/weeprayer/adb-device. A script cannot set a variable in your shell,
 # so the first run saves the choice to that file and prints the export line if you prefer the variable.
-# Needs: gh (logged in, repo + workflow scopes), adb, git. The workflow builds the PUSHED staging branch.
+# Needs: gh (logged in, repo + workflow scopes), adb, git. The workflow builds the PUSHED copy of the branch you run
+# this from, and that branch must contain .github/workflows/staging.yml.
 set -euo pipefail
 
 CONF="${XDG_CONFIG_HOME:-$HOME/.config}/weeprayer/adb-device"
-BRANCH=staging
 WORKFLOW=staging.yml
 
 die() { echo "error: $*" >&2; exit 1; }
@@ -31,7 +31,7 @@ for a in "$@"; do
     --latest) latest=1 ;;
     --old) old=1 ;;
     --delete) del=1 ;;
-    -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,13p' "$0"; exit 0 ;;
     *) die "unknown option: $a (try --help)" ;;
   esac
 done
@@ -152,8 +152,15 @@ elif [ "$latest" = 1 ]; then
     -q '[.[] | select(.isPrerelease and (.tagName | startswith("staging-")))] | .[0].tagName // empty')
   [ -n "$tag" ] || die "no staging pre-release found"
 else
-  git fetch -q origin "$BRANCH" 2>/dev/null || true
-  if git rev-parse -q --verify "refs/heads/$BRANCH" >/dev/null && git rev-parse -q --verify "origin/$BRANCH" >/dev/null; then
+  BRANCH=$(git symbolic-ref -q --short HEAD) || die "detached HEAD: check out a branch first"
+  echo "Branch: $BRANCH" >&2
+  if ! git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null 2>&1; then
+    echo "warning: branch '$BRANCH' does not exist on origin; the workflow can only build pushed branches." >&2
+    read -r -p "Push it now (git push -u origin $BRANCH)? [y/N] " yn
+    [[ "$yn" =~ ^[Yy] ]] || exit 1
+    git push -u origin "$BRANCH"
+  else
+    git fetch -q origin "$BRANCH" || die "could not fetch origin/$BRANCH"
     ahead=$(git rev-list --count "origin/$BRANCH..$BRANCH")
     if [ "$ahead" -gt 0 ]; then
       echo "warning: local $BRANCH has $ahead commit(s) that are not pushed; the workflow builds the pushed branch." >&2
