@@ -168,7 +168,7 @@ public class V extends Activity {
         int ix = near(rawL, cx, th), iy = near(rawT, cy, th);
         left = ix >= 0 ? cx[ix] : rawL;
         top = iy >= 0 ? cy[iy] : rawT;
-        if ((ix >= 0 && ix != snapX) || (iy >= 0 && iy != snapY)) pv.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+        if (U.hap && ((ix >= 0 && ix != snapX) || (iy >= 0 && iy != snapY))) pv.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
         snapX = ix;
         snapY = iy;
         guides.xs = ix >= 0 ? new float[]{lineX[ix]} : new float[0];
