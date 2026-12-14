@@ -2877,7 +2877,8 @@ public class M extends Activity {
         b.setGravity(Gravity.CENTER_HORIZONTAL);
         b.setPadding(U.dp(this, 20), U.dp(this, 20), U.dp(this, 20), U.dp(this, 8));
         b.setBackground(U.round(U.CARD, U.STROKE, U.dp(this, 24)));
-        TextView ttl = U.txt(this, k == 5 ? "Last 1/3 of night offset" : P.N[k] + " extra offset", 17f, U.TXT, true);
+        final boolean sc = on(this, "sc", false), add = sc && !scDone(k); // with the Clock app switch on, Set also adds the alarm
+        TextView ttl = U.txt(this, (k == 5 ? "Last 1/3 of night" : P.N[k]) + (sc ? " clock alarm" : k == 5 ? " offset" : " extra offset"), 17f, U.TXT, true);
         ttl.setGravity(Gravity.CENTER);
         b.addView(ttl);
         TextView sum = U.txt(this, "", 13f, U.TXT_MUTED, false);
@@ -2886,18 +2887,25 @@ public class M extends Activity {
         show.run();
         b.addView(new U.Dial(this, pick[0], n -> { pick[0] = n; show.run(); }));
         b.addView(sum);
+        if (sc) {
+            TextView warn = U.txt(this, add ? "Also adds a one-time alarm to your Clock app. It is not removed for you, so clear it there yourself."
+                    : "Already in your Clock app. Clear it there to add it again.", 12f, U.TXT_DIM, false);
+            warn.setGravity(Gravity.CENTER);
+            warn.setPadding(0, U.dp(this, 8), 0, 0);
+            b.addView(warn);
+        }
         android.app.Dialog dlg = new android.app.Dialog(this); // our own themed card, floating in the middle, not the grey system dialog
         dlg.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
         LinearLayout btns = new LinearLayout(this);
         btns.setGravity(Gravity.END);
-        TextView no = U.txt(this, "Cancel", 14f, U.TXT_MUTED, true), yes = U.txt(this, "Set", 14f, U.ACCENT_TXT, true);
+        TextView no = U.txt(this, "Cancel", 14f, U.TXT_MUTED, true), yes = U.txt(this, add ? "Set & add" : "Set", 14f, U.ACCENT_TXT, true);
         for (TextView t : new TextView[]{no, yes}) {
             t.setPadding(U.dp(this, 16), U.dp(this, 12), U.dp(this, 16), U.dp(this, 12));
             t.setBackground(U.ripple(this, 0, 0, 10));
             btns.addView(t);
         }
         no.setOnClickListener(v -> { U.tap(v); dlg.dismiss(); });
-        yes.setOnClickListener(v -> { U.tap(v); sp(this).edit().putInt("azo" + k, pick[0]).apply(); after(this); dlg.dismiss(); });
+        yes.setOnClickListener(v -> { U.tap(v); sp(this).edit().putInt("azo" + k, pick[0]).apply(); after(this); dlg.dismiss(); if (add) scAdd(k); });
         b.addView(btns, new LinearLayout.LayoutParams(-1, -2));
         dlg.setContentView(b);
         dlg.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));
