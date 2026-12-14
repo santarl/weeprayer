@@ -103,7 +103,7 @@ public class M extends Activity {
     ScrollView cfgSv;
     /** Settings sections the person has opened; everything else starts collapsed, also after the screen is rebuilt. */
     final java.util.Set<String> openSecs = new java.util.HashSet<>();
-    TextView hdrLoc, hdrDate, hdrJumuah, hdrDots;
+    TextView hdrLoc, hdrDate, hdrNow, hdrJumuah, hdrDots;
     // Swipe preview of the other location. Look only: it never touches prefs, alarms, widgets or P.Z.
     static final String[] LOC_NAME = {"Dubai", "Adirampattinam"}, LOC_ABBR = {"GST", "IST"}, LOC_ZONE = {"Asia/Dubai", "Asia/Kolkata"};
     int viewIdx = -1;                       // which location the main screen is showing (-1: the active one)
@@ -1031,6 +1031,9 @@ public class M extends Activity {
         hdrJumuah.setVisibility(View.GONE);
         dateRow.addView(hdrJumuah, jumLp);
         hdrLeft.addView(dateRow);
+        hdrNow = U.txt(this, "", 13f, U.TXT_MUTED, false);   // preview only; wraps inside the left column
+        hdrNow.setVisibility(View.GONE);
+        hdrLeft.addView(hdrNow);
 
         hdr.addView(hdrLeft, new LinearLayout.LayoutParams(0, -2, 1));
 
@@ -1350,6 +1353,7 @@ public class M extends Activity {
         loc(this);
         if (U.term) { drawTerm(); return; }
         hdrDots.setText(viewIdx() == 0 ? "● ○" : "○ ●");
+        hdrNow.setVisibility(View.GONE);
         if (viewIdx() != actIdx()) { drawOther(); return; }
         paintBells(true);
         boolean isAdi = adi(this);
@@ -1614,6 +1618,12 @@ public class M extends Activity {
         paintBells(false);
         hdrLoc.setText(LOC_NAME[vi] + "  \u2022  " + LOC_ABBR[vi]);
         hdrDate.setText(d.format(DATE_FMT));
+        Instant at = Instant.ofEpochMilli(now);
+        int diff = (z.getRules().getOffset(at).getTotalSeconds()
+                - ZoneId.of(LOC_ZONE[me]).getRules().getOffset(at).getTotalSeconds()) / 60;
+        hdrNow.setText(fmt(this, at.atZone(z).toLocalTime().toString().substring(0, 5)) + " now  \u2022  "
+                + Math.abs(diff) / 60 + "h " + Math.abs(diff) % 60 + "m " + (diff < 0 ? "behind" : "ahead"));
+        hdrNow.setVisibility(View.VISIBLE);
         hdrJumuah.setVisibility(d.getDayOfWeek() == DayOfWeek.FRIDAY ? View.VISIBLE : View.GONE);
         footerText.setText("Preview of " + LOC_NAME[vi] + "  \u2022  your alarms and settings are unchanged\n"
                 + (vi == 1 ? "Siddiq Palli Timetable" : "Khaleej Times") + " \u2022 Tap to configure");
