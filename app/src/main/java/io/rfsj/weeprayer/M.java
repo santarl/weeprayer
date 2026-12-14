@@ -2787,6 +2787,40 @@ public class M extends Activity {
         return r;
     }
 
+    /** Adds one-time alarms to the system Clock app, each ringing at the next azaan minus its offset: prayer idx (0-4), 5 for the last third, or -1 for all five prayers. Labelled "weeprayer: ..." so the user can tell them apart. */
+    void scAdd(int idx) {
+        List<String> l = lines(this);
+        if (l == null) return;
+        int[] o = azoAll(this);
+        long now = System.currentTimeMillis();
+        int n = 0;
+        for (int i = idx < 0 ? 0 : idx; i <= (idx < 0 ? 4 : idx); i++) {
+            LocalDate d = Instant.ofEpochMilli(now).atZone(P.Z).toLocalDate();
+            for (int k = 0; k < 3; k++, d = d.plusDays(1)) {
+                long t = 0;
+                if (i == 5) t = P.third(l, d);
+                else { String[] r = P.row(l, d); if (r != null) t = P.at(d, r[i + 1]); }
+                if (t == 0) continue;
+                t -= o[i] * 60000L;
+                if (t <= now) continue;
+                java.time.LocalTime lt = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefault()).toLocalTime(); // the Clock app reads the phone's own time zone
+                try {
+                    startActivity(new Intent(AlarmClock.ACTION_SET_ALARM)
+                            .putExtra(AlarmClock.EXTRA_HOUR, lt.getHour())
+                            .putExtra(AlarmClock.EXTRA_MINUTES, lt.getMinute())
+                            .putExtra(AlarmClock.EXTRA_MESSAGE, "weeprayer: " + (i == 5 ? "Last 1/3 of night" : P.N[i] + " azaan") + " " + lt)
+                            .putExtra(AlarmClock.EXTRA_SKIP_UI, true));
+                    n++;
+                } catch (Exception e) {
+                    android.widget.Toast.makeText(this, "No Clock app could add the alarm", android.widget.Toast.LENGTH_LONG).show();
+                    return;
+                }
+                break;
+            }
+        }
+        android.widget.Toast.makeText(this, n + (n == 1 ? " alarm" : " alarms") + " added to your Clock app", android.widget.Toast.LENGTH_LONG).show();
+    }
+
     /** The round dial for how many extra minutes before azaan prayer k (5 = the last third) rings (the "azo"+k setting). */
     void azoDial(int k) {
         final int g = k == 5 ? 0 : val(this, "azo", 0, 0, 60);
