@@ -1041,15 +1041,23 @@ public class M extends Activity {
         hdr.addView(hdrLeft, new LinearLayout.LayoutParams(0, -2, 1));
 
         ImageView mode = new ImageView(this);
-        mode.setImageResource(U.light ? R.drawable.ic_moon : R.drawable.ic_sun);
+        final boolean follow = on(this, "sys", false);
+        mode.setImageResource(follow ? R.drawable.ic_auto : U.light ? R.drawable.ic_moon : R.drawable.ic_sun);
         mode.setColorFilter(U.TXT);
         mode.setPadding(U.dp(this, 11), U.dp(this, 11), U.dp(this, 11), U.dp(this, 11));
         mode.setBackground(U.ripple(this, U.CARD, U.STROKE, 14));
-        mode.setContentDescription(U.light ? "Switch to dark mode" : "Switch to light mode");
+        mode.setContentDescription(follow ? "Following system theme. Tap to pick manually, hold to stop following"
+                : (U.light ? "Switch to dark mode" : "Switch to light mode") + ". Hold to follow system");
         mode.setOnClickListener(v -> {
             U.tap(v);
             sp(this).edit().putBoolean("lm", !U.light).putBoolean("sys", false).apply(); // a manual pick ends Follow system
+            if (!on(this, "hm", false)) { sp(this).edit().putBoolean("hm", true).apply(); toast("Hold to follow system"); } // one-time hint
             U.reveal(this, v, () -> themeChanged(false));
+        });
+        mode.setOnLongClickListener(v -> { // the system's own long-press haptic gives the distinct feel
+            sp(this).edit().putBoolean("sys", !follow).putBoolean("lm", U.light).apply(); // leaving Follow system keeps the look as shown
+            U.reveal(this, v, () -> themeChanged(false));
+            return true;
         });
         LinearLayout.LayoutParams modeLp = new LinearLayout.LayoutParams(U.dp(this, 44), U.dp(this, 44));
         modeLp.rightMargin = U.dp(this, 8);
