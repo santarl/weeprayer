@@ -22,7 +22,6 @@ public class S extends Service {
     @Override public int onStartCommand(Intent i, int flags, int id) {
         M.loc(this);
         M.keepChannel(this);
-        if (i == null) M.schedule(this, System.currentTimeMillis() * 8 + 7); // restarted by Android after being killed
         Notification.Builder b = new Notification.Builder(this, "keep")
                 .setSmallIcon(R.drawable.ic_stat)
                 .setOngoing(true)
@@ -39,6 +38,7 @@ public class S extends Service {
         }
         if (Build.VERSION.SDK_INT >= 34) startForeground(1, b.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
         else startForeground(1, b.build());
+        if (i == null) M.schedule(this, System.currentTimeMillis() * 8 + 7); // restarted by Android after being killed
         return START_STICKY;
     }
 }
