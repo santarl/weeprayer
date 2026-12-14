@@ -134,6 +134,9 @@ final class O {
         h.postDelayed(tick, 1000 - (System.currentTimeMillis() % 1000) + 5);
     }
 
+    /** Dismissed by the user: an alarm ending must not bring the count-up back. */
+    static void end() { upOn = false; hide(); }
+
     static void hide() { h.post(O::hideNow); }
 
     private static void hideNow() {
