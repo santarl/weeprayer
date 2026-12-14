@@ -103,7 +103,8 @@ public class M extends Activity {
     ScrollView cfgSv;
     /** Settings sections the person has opened; everything else starts collapsed, also after the screen is rebuilt. */
     final java.util.Set<String> openSecs = new java.util.HashSet<>();
-    TextView hdrLoc, hdrDate, hdrNow, hdrJumuah, hdrDots;
+    ImageView hdrMode;
+    TextView hdrLoc, hdrDate, hdrJumuah, hdrDots;
     // Swipe preview of the other location. Look only: it never touches prefs, alarms, widgets or P.Z.
     static final String[] LOC_NAME = {"Dubai", "Adirampattinam"}, LOC_ABBR = {"GST", "IST"}, LOC_ZONE = {"Asia/Dubai", "Asia/Kolkata"};
     int viewIdx = -1;                       // which location the main screen is showing (-1: the active one)
@@ -1034,17 +1035,11 @@ public class M extends Activity {
         jumLp.leftMargin = U.dp(this, 8);
         hdrJumuah.setVisibility(View.GONE);
         dateRow.addView(hdrJumuah, jumLp);
-        hdrNow = U.txt(this, "", 13f, U.TXT_MUTED, false);   // preview only; the place's current time, at the end of the date line
-        hdrNow.setSingleLine(true);
-        hdrNow.setVisibility(View.GONE);
-        LinearLayout.LayoutParams nowLp = new LinearLayout.LayoutParams(-2, -2);
-        nowLp.leftMargin = U.dp(this, 8);
-        dateRow.addView(hdrNow, nowLp);
         hdrLeft.addView(dateRow);
 
         hdr.addView(hdrLeft, new LinearLayout.LayoutParams(0, -2, 1));
 
-        ImageView mode = new ImageView(this);
+        ImageView mode = hdrMode = new ImageView(this);
         final boolean follow = on(this, "sys", false);
         mode.setImageResource(follow ? R.drawable.ic_auto : U.light ? R.drawable.ic_moon : R.drawable.ic_sun);
         mode.setColorFilter(U.TXT);
@@ -1369,9 +1364,10 @@ public class M extends Activity {
         loc(this);
         if (U.term) { drawTerm(); return; }
         hdrDots.setText(viewIdx() == 0 ? "● ○" : "○ ●");
-        hdrNow.setVisibility(View.GONE);
+        hdrDate.setSingleLine(true); // preview may have wrapped it
         if (viewIdx() != actIdx()) { drawOther(); return; }
         paintBells(true);
+        hdrMode.setVisibility(View.VISIBLE);
         boolean isAdi = adi(this);
         List<String> l = lines(this);
         long now = System.currentTimeMillis();
@@ -1632,11 +1628,18 @@ public class M extends Activity {
         String[] r = P.row(l, d), tom = P.row(l, d.plusDays(1)), yes = P.row(l, d.minusDays(1));
 
         paintBells(false);
+        hdrMode.setVisibility(getResources().getConfiguration().screenWidthDp < 360 ? View.GONE : View.VISIBLE); // narrow phones: keeps the date and time from clipping
         hdrLoc.setText(LOC_NAME[vi] + "  \u2022  " + LOC_ABBR[vi]);
         hdrDate.setText(d.format(DATE_FMT));
         Instant at = Instant.ofEpochMilli(now);
-        hdrNow.setText("\u2022  " + fmt(this, at.atZone(z).toLocalTime().toString().substring(0, 5)));
-        hdrNow.setVisibility(View.VISIBLE);
+        String nowTxt = "  \u2022  " + fmt(this, at.atZone(z).toLocalTime().toString().substring(0, 5)); // the place's current time, at the end of the date; wraps with it
+        android.text.SpannableString dn = new android.text.SpannableString(hdrDate.getText() + nowTxt);
+        int ds = dn.length() - nowTxt.length();
+        dn.setSpan(new android.text.style.ForegroundColorSpan(U.TXT_MUTED), ds, dn.length(), 0);
+        dn.setSpan(new android.text.style.AbsoluteSizeSpan(13, true), ds, dn.length(), 0);
+        hdrDate.setSingleLine(false);
+        hdrDate.setMaxLines(2);
+        hdrDate.setText(dn);
         hdrJumuah.setVisibility(d.getDayOfWeek() == DayOfWeek.FRIDAY ? View.VISIBLE : View.GONE);
         footerText.setText("Preview of " + LOC_NAME[vi] + "  \u2022  your alarms and settings are unchanged\n"
                 + (vi == 1 ? "Siddiq Palli Timetable" : "Khaleej Times") + " \u2022 Tap to configure");
