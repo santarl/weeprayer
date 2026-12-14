@@ -1,18 +1,26 @@
 package io.rfsj.weeprayer;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.app.Activity;
 import android.content.Context;
 import android.content.res.ColorStateList;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.os.Build;
+import android.provider.Settings;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
+import android.view.ViewAnimationUtils;
 import android.view.ViewGroup;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.Switch;
 import android.widget.TextView;
@@ -215,6 +223,33 @@ final class U {
         v.performHapticFeedback(Build.VERSION.SDK_INT >= 34
                 ? (on ? HapticFeedbackConstants.TOGGLE_ON : HapticFeedbackConstants.TOGGLE_OFF)
                 : HapticFeedbackConstants.VIRTUAL_KEY);
+    }
+
+    /** Runs swap (it rebuilds the screen in the new theme) and shows the result as a circle growing from src over a snapshot of the old screen. */
+    static void reveal(Activity a, View src, Runnable swap) {
+        ViewGroup decor = (ViewGroup) a.getWindow().getDecorView();
+        View content = a.findViewById(android.R.id.content);
+        int w = decor.getWidth(), h = decor.getHeight();
+        if (w == 0 || h == 0 || Settings.Global.getFloat(a.getContentResolver(), Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f) { swap.run(); return; }
+        int[] s = new int[2], c = new int[2];
+        src.getLocationInWindow(s);
+        content.getLocationInWindow(c);
+        int cx = s[0] - c[0] + src.getWidth() / 2, cy = s[1] - c[1] + src.getHeight() / 2;
+        ImageView old = new ImageView(a);
+        try {
+            Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.RGB_565);
+            decor.draw(new Canvas(b));
+            old.setImageBitmap(b);
+        } catch (Throwable t) { swap.run(); return; }
+        decor.addView(old, 0, new ViewGroup.LayoutParams(-1, -1));   // behind the content, which is about to be replaced
+        swap.run();
+        float r = (float) Math.hypot(Math.max(cx, content.getWidth() - cx), Math.max(cy, content.getHeight() - cy));
+        Animator an = ViewAnimationUtils.createCircularReveal(content, cx, cy, 0, r);
+        an.setDuration(450);
+        an.addListener(new AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(Animator x) { decor.removeView(old); }
+        });
+        an.start();
     }
 
     static int blend(int base, int overlay, float ratio) {
