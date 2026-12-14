@@ -5,9 +5,6 @@ import android.content.Context;
 import android.content.Intent;
 
 public class T extends BroadcastReceiver {
-    /** A reminder delivered later than this (inexact alarms, phone asleep) updates silently instead of ringing. */
-    private static final long STALE = 10 * 60000L;
-
     @Override public void onReceive(final Context c, Intent i) {
         M.loc(c);
         String a = i.getAction();
@@ -31,8 +28,8 @@ public class T extends BroadcastReceiver {
             return;
         }
         if (M.MINUTE.equals(a)) { W.render(c); return; }
-        long key = 0;
-        if (M.EVT.equals(a)) {
+
+        if (M.EVT_RING.equals(a) || M.EVT.equals(a)) {
             int k = i.getIntExtra("k", 2);
             if (k == 2) {
                 final PendingResult r = goAsync();
@@ -46,9 +43,15 @@ public class T extends BroadcastReceiver {
             boolean third = p == 5;
             long target = i.getLongExtra("t", 0), now = System.currentTimeMillis();
             long fireAt = i.getLongExtra("e", now);
-            boolean fresh = now - fireAt < STALE;
-            key = P.key(fireAt, k);
+            long key = P.key(fireAt, k);
             long iqAt = third ? 0 : target + M.iq(c, p) * 60000L;
+            boolean fresh = (now - fireAt < M.STALE) || (k == 1 && !third && now < iqAt);
+
+            if (M.EVT_RING.equals(a)) {
+                M.sp(c).edit().putLong("rk", key).commit();
+                M.scheduleRing(c);
+            }
+
             if (k == 0) {
                 long left = target - now;
                 if (left >= 10000) {
@@ -92,8 +95,17 @@ public class T extends BroadcastReceiver {
             } else if (k == 7) {
                 M.dndOff(c);
             }
+
+            if (M.EVT_RING.equals(a)) {
+                M.dndOff(c);
+                W.all(c);
+                M.keep(c);
+            } else {
+                M.afterSilent(c, key);
+            }
+            return;
         }
-        if (key != 0) M.after(c, key);
-        else M.after(c);
+
+        M.after(c);
     }
 }
