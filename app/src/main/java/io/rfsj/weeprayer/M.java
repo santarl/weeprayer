@@ -1049,7 +1049,7 @@ public class M extends Activity {
         mode.setOnClickListener(v -> {
             U.tap(v);
             sp(this).edit().putBoolean("lm", !U.light).putBoolean("sys", false).apply(); // a manual pick ends Follow system
-            themeChanged(false);
+            U.reveal(this, v, () -> themeChanged(false));
         });
         LinearLayout.LayoutParams modeLp = new LinearLayout.LayoutParams(U.dp(this, 44), U.dp(this, 44));
         modeLp.rightMargin = U.dp(this, 8);
