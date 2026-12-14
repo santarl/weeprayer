@@ -605,8 +605,24 @@ public class M extends Activity {
     /** Arms the exit window at iqamah + 10 min, only if that is before DND would end anyway. */
     static void sdArm(Context c, long iqAt, long until) {
         long at = iqAt + 600000L;
-        if (!on(c, "sd", false) || at >= until) return;
+        if (!on(c, "sd", false) || !sp(c).getBoolean("dndon", false)) return;
+        if (val(c, "sdt", 0, 0, 300) == 0)
+            sdNote(c, at >= until ? "Won't run this time: DND ends before iqamah + 10 min."
+                    : "The Left button appears at " + fmt(c, new java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(new java.util.Date(at))) + ".", until);
+        if (at >= until) return;
         set(c, at, PendingIntent.getBroadcast(c, 8, new Intent(c, T.class).setAction(SD), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+    }
+
+    /** The learning-mode status, from the azaan until DND's limit. */
+    static void sdNote(Context c, String text, long until) {
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        nm.createNotificationChannel(new NotificationChannel("sd", "Smart DND", NotificationManager.IMPORTANCE_LOW));
+        nm.notify(SDN, new Notification.Builder(c, "sd")
+                .setSmallIcon(R.drawable.ic_stat)
+                .setContentTitle("Smart DND is learning")
+                .setContentText(text)
+                .setTimeoutAfter(Math.max(1000, until - System.currentTimeMillis()))
+                .build());
     }
 
     /** One reading of the phone's step counter (-1 if it has none, no permission, or no answer in 3 s). Reads on the main thread. */
@@ -649,6 +665,7 @@ public class M extends Activity {
                                 new Intent(c, T.class).setAction(SDL), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE)).build())
                         .build());
             }
+            else if (learn) sdNote(c, "Can't read steps. Check the Physical activity permission.", p.getLong("dnduntil", 0));
             end.run();
         });
     }
