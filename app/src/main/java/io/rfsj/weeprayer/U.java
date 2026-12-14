@@ -65,7 +65,7 @@ final class U {
             {0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFD0D0D0, 0xFFE4E4E4, 0xFF047857, 0xFF047857, 0xFF000000, 0xFF404040, 0xFF666666},
     };
 
-    static boolean light;
+    static boolean light, hc; // hc: high contrast outlines and text
     static int ON_ACCENT = 0xFF06281E;
 
     /** Darkens pale colours so they stay readable on a light background. */
@@ -92,6 +92,7 @@ final class U {
         BG = p[0]; CARD = p[1]; CARD_HI = p[2]; STROKE = p[3]; DIVIDER = p[4];
         ACCENT = p[5]; ACCENT_SOFT = (p[5] & 0xFFFFFF) | 0x26000000; ACCENT_TXT = p[6];
         TXT = p[7]; TXT_DIM = p[8]; TXT_MUTED = p[9];
+        if (hc) { STROKE = DIVIDER = TXT_DIM = TXT_MUTED = TXT; }
     }
 
     /** Shrinks its content to fit the screen height. If that would take it below 80%, it stays full size and scrolls. */
@@ -185,7 +186,8 @@ final class U {
         GradientDrawable d = new GradientDrawable();
         d.setColor(fill);
         d.setCornerRadius(rPx);
-        if (stroke != 0) d.setStroke(1, stroke);
+        if (hc) d.setStroke(3, stroke == 0 ? STROKE : stroke | 0xFF000000); // every shape gets a solid edge
+        else if (stroke != 0) d.setStroke(1, stroke);
         return d;
     }
 
@@ -193,7 +195,7 @@ final class U {
         int blended = blend(CARD_HI, accent, 0.16f);
         GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{blended, CARD});
         d.setCornerRadius(dp(c, 22));
-        d.setStroke(dp(c, 1), blend(STROKE, accent, 0.30f));
+        d.setStroke(dp(c, hc ? 2 : 1), hc ? STROKE : blend(STROKE, accent, 0.30f));
         return d;
     }
 
