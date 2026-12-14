@@ -222,7 +222,7 @@ final class U {
         final java.util.function.IntConsumer on;
         final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
 
-        Dial(Context c, int start, java.util.function.IntConsumer on) { super(c); v = start; this.on = on; p.setStrokeCap(android.graphics.Paint.Cap.ROUND); p.setTextAlign(android.graphics.Paint.Align.CENTER); }
+        Dial(Context c, int start, java.util.function.IntConsumer on) { super(c); v = start; this.on = on; setHapticFeedbackEnabled(true); p.setStrokeCap(android.graphics.Paint.Cap.ROUND); p.setTextAlign(android.graphics.Paint.Align.CENTER); }
 
         @Override protected void onMeasure(int w, int h) { int s = dp(getContext(), 240); setMeasuredDimension(s, s); }
 
@@ -255,7 +255,7 @@ final class U {
             float m = getWidth() / 2f;
             int n = Math.round((float) (Math.atan2(e.getX() - m, m - e.getY()) / Math.PI * 30 + 60)) % 60;
             if (v > 50 && n < 10) n = 60; else if (v < 10 && n > 50) n = 0; // stop at 0 and 60 instead of wrapping round
-            if (n != v) { v = n; invalidate(); if (hap) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); on.accept(n); }
+            if (n != v) { v = n; invalidate(); if (hap) performHapticFeedback(Build.VERSION.SDK_INT >= 34 ? (n % 5 == 0 ? HapticFeedbackConstants.SEGMENT_TICK : HapticFeedbackConstants.SEGMENT_FREQUENT_TICK) : HapticFeedbackConstants.CLOCK_TICK); on.accept(n); }
             return true;
         }
     }
