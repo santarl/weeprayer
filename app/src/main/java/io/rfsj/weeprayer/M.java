@@ -2791,16 +2791,35 @@ public class M extends Activity {
         LinearLayout b = new LinearLayout(this);
         b.setOrientation(LinearLayout.VERTICAL);
         b.setGravity(Gravity.CENTER_HORIZONTAL);
-        b.setPadding(U.dp(this, 16), U.dp(this, 8), U.dp(this, 16), 0);
+        b.setPadding(U.dp(this, 20), U.dp(this, 20), U.dp(this, 20), U.dp(this, 8));
+        b.setBackground(U.round(U.CARD, U.STROKE, U.dp(this, 24)));
+        TextView ttl = U.txt(this, P.N[k] + " extra offset", 17f, U.TXT, true);
+        ttl.setGravity(Gravity.CENTER);
+        b.addView(ttl);
         TextView sum = U.txt(this, "", 13f, U.TXT_MUTED, false);
         sum.setGravity(Gravity.CENTER);
         Runnable show = () -> sum.setText("Rings " + (g + pick[0]) + " min before azaan" + (g > 0 ? " (" + g + " for all prayers + " + pick[0] + ")" : ""));
         show.run();
         b.addView(new U.Dial(this, pick[0], n -> { pick[0] = n; show.run(); }));
         b.addView(sum);
-        new AlertDialog.Builder(this).setTitle(P.N[k] + " extra offset").setView(b)
-                .setPositiveButton("Set", (d, w) -> { sp(this).edit().putInt("azo" + k, pick[0]).apply(); after(this); })
-                .setNegativeButton("Cancel", null).show();
+        android.app.Dialog dlg = new android.app.Dialog(this); // our own themed card, floating in the middle, not the grey system dialog
+        dlg.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+        LinearLayout btns = new LinearLayout(this);
+        btns.setGravity(Gravity.END);
+        TextView no = U.txt(this, "Cancel", 14f, U.TXT_MUTED, true), yes = U.txt(this, "Set", 14f, U.ACCENT_TXT, true);
+        for (TextView t : new TextView[]{no, yes}) {
+            t.setPadding(U.dp(this, 16), U.dp(this, 12), U.dp(this, 16), U.dp(this, 12));
+            t.setBackground(U.ripple(this, 0, 0, 10));
+            btns.addView(t);
+        }
+        no.setOnClickListener(v -> { U.tap(v); dlg.dismiss(); });
+        yes.setOnClickListener(v -> { U.tap(v); sp(this).edit().putInt("azo" + k, pick[0]).apply(); after(this); dlg.dismiss(); });
+        b.addView(btns, new LinearLayout.LayoutParams(-1, -2));
+        dlg.setContentView(b);
+        dlg.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));
+        dlg.getWindow().setLayout(U.dp(this, 300), -2);
+        dlg.getWindow().setGravity(Gravity.CENTER);
+        dlg.show();
     }
 
     LinearLayout iqBox() {

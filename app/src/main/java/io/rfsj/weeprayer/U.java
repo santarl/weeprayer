@@ -230,8 +230,15 @@ final class U {
             float m = getWidth() / 2f, r = m - dp(getContext(), 26), t = dp(getContext(), 8);
             p.setStyle(android.graphics.Paint.Style.STROKE); p.setStrokeWidth(t);
             p.setColor(STROKE); c.drawCircle(m, m, r, p);
-            p.setStrokeWidth(dp(getContext(), 1.5f));
-            for (int i = 0; i < 12; i++) { double a = Math.PI / 6 * i; c.drawLine(m + (float) Math.sin(a) * (r + t), m - (float) Math.cos(a) * (r + t), m + (float) Math.sin(a) * (r + t * 2), m - (float) Math.cos(a) * (r + t * 2), p); }
+            for (int i = 0; i < 60; i++) { // a tick every minute, longer and brighter every five
+                boolean big = i % 5 == 0;
+                p.setStrokeWidth(dp(getContext(), big ? 2f : 1f));
+                p.setColor(big ? TXT_MUTED : TXT_DIM);
+                double a = Math.PI / 30 * i;
+                float s = (float) Math.sin(a), q = (float) Math.cos(a), r0 = r + t, r1 = r0 + (big ? t * 1.3f : t * 0.6f);
+                c.drawLine(m + s * r0, m - q * r0, m + s * r1, m - q * r1, p);
+            }
+            p.setStrokeWidth(t);
             p.setStrokeWidth(t); p.setColor(ACCENT);
             c.drawArc(m - r, m - r, m + r, m + r, -90, v * 6f, false, p);
             double a = Math.PI / 30 * v;
