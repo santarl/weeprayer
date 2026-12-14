@@ -52,4 +52,32 @@ jobs:
         run: git push origin "v${{ steps.v.outputs.n }}"
       - name: Publish release
         env: { GH_TOKEN: '${{ github.token }}' }
-        run: gh release create "v${{ steps.v.outputs.n }}" "weeprayer-v${{ steps.v.outputs.n }}.apk" --title "v${{ steps.v.outputs.n }}" --generate-notes
+        run: |
+          N="${{ steps.v.outputs.n }}"
+          PREV=$(git describe --tags --abbrev=0 --match 'v[0-9]*' "v$N^" 2>/dev/null || true)
+          # Visible changelog is at most 30 lines. 8 commits or fewer: subject plus up to 2 body lines each.
+          # More: one subject per line, the first 30 shown and the rest (up to 100) in a collapsed fold.
+          RANGE="${PREV:+$PREV..}v$N^"
+          TOTAL=$(git rev-list --no-merges --count "$RANGE")
+          {
+            echo "## What's new"
+            echo
+            i=0
+            for c in $(git rev-list --no-merges --max-count=130 "$RANGE"); do
+              i=$((i + 1))
+              if [ "$i" -eq 31 ]; then
+                echo
+                echo "<details><summary>$((TOTAL - 30)) older changes</summary>"
+                echo
+              fi
+              echo "- $(git log -1 --format=%s "$c")"
+              [ "$TOTAL" -le 8 ] && git log -1 --format=%b "$c" | grep -viE '^(co-authored-by|signed-off-by):' | sed '/^[[:space:]]*$/d' | head -2 | sed 's/^/  /'
+            done
+            [ "$i" -gt 30 ] && { echo; echo "</details>"; }
+            [ "$TOTAL" -gt 130 ] && echo "...and $((TOTAL - 130)) more, see the full diff."
+            if [ -n "$PREV" ]; then
+              echo
+              echo "Full diff: ${{ github.server_url }}/${{ github.repository }}/compare/$PREV...v$N"
+            fi
+          } > notes.md
+          gh release create "v$N" "weeprayer-v$N.apk" --title "v$N" --notes-file notes.md
