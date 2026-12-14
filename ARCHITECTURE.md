@@ -10,8 +10,8 @@ Rules for changes are in [AGENTS.md](AGENTS.md). Everything lives in
 | Class | Kind | Role |
 |---|---|---|
 | `M` | Activity | Main activity and most of the app: storage, network refresh, scheduling, notifications, first-run setup, main screen, Terminal-style main screen, swipe preview, settings. About 2.4k lines. |
-| `P` | pure logic | No Android classes. Reads the monthly table (`load`, `parse`, `row`), finds the next event (`pick`, `next`, `upcoming`), phases and thirds (`phase`, `beforeIqamah`, `third`, `lastThird`), countdown text (`left`, `leftClock`, `leftMin`). |
-| `T` | BroadcastReceiver | Alarm receiver: runs when a scheduled reminder fires, rings or updates silently, then sets the next one. Late deliveries (`STALE`) update silently instead of ringing. |
+| `P` | pure logic | No Android classes. Reads the monthly table (`load`, `parse`, `row`), finds the next events (`pick`, `nextRing`, `upcomingRings`, `nextSilent`, `upcoming`), phases and thirds (`phase`, `beforeIqamah`, `third`, `lastThird`), countdown text (`left`, `leftClock`, `leftMin`). |
+| `T` | BroadcastReceiver | Alarm receiver: runs when a scheduled reminder fires, rings or updates silently, then re-arms. Audible events (`EVT_RING`) and silent ones (`EVT`) are separate chains. Late deliveries (`STALE`, in `M`) update silently instead of ringing, except an azaan before its iqamah. |
 | `S` | Service | Foreground service whose only job is a quiet notification so Android is less eager to kill the app. |
 | `L` | Service | Plays the reminder sound and opens `K` (`play`, `silence`, `finishAlert`, `notification`). |
 | `K` | Activity | Full-screen alarm page over the lock screen, with the slide handle for snooze and stop. |
@@ -31,7 +31,7 @@ Renaming a class means updating `AndroidManifest.xml` and the ProGuard rules too
     grep -n '// ----------' app/src/main/java/io/rfsj/weeprayer/M.java
 
 Sections, in file order: storage; network and timetable refresh; Clock app timer
-and dismissing it; scheduling (one alarm at a time, each firing sets the next);
+and dismissing it; scheduling (12 rolling `AlarmClock` slots for audible reminders, plus one separate alarm for silent events);
 keep-alive foreground notification; built-in countdown notification; built-in
 reminder alarm; Do Not Disturb; lifecycle; first-run setup; main screen UI;
 Terminal app style; swipe preview of the other location; settings screen UI;
