@@ -431,6 +431,7 @@ public class M extends Activity {
         if (fresh(c) && !paused(c) && sp(c).getLong("nra", 0) < System.currentTimeMillis() - STALE) scheduleRing(c);
         dndOff(c);
         W.all(c);
+        keep(c);
     }
 
     // ---------- keep-alive foreground notification ----------
