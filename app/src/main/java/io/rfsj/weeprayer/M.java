@@ -417,15 +417,13 @@ public class M extends Activity {
         else am.cancel(pi);
     }
 
-    static void after(Context c, long afterKey) {
-        schedule(c, afterKey);
+    static void after(Context c) {
+        schedule(c, System.currentTimeMillis() * 8 + 7);
         dndOff(c);
         W.all(c);
         keep(c);
         c.getSystemService(NotificationManager.class).deleteNotificationChannel("live");
     }
-
-    static void after(Context c) { after(c, System.currentTimeMillis() * 8 + 7); }
 
     static void afterSilent(Context c, long silentKey) {
         sp(c).edit().putLong("sk", silentKey).commit();
