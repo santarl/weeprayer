@@ -167,6 +167,7 @@ public class M extends Activity {
         boolean lm = light(c);
         int i = val(c, "athm", 0, 0, U.PAL.length - 1);
         if (lm) { int l = val(c, "lthm", -1, -1, U.PAL.length - 1); if (l >= 0) i = l; } // -1 is Auto
+        U.hc = on(c, "hc", false);
         U.theme(i, lm);
         c.setTheme(lm ? android.R.style.Theme_DeviceDefault_Light_NoActionBar : android.R.style.Theme_DeviceDefault_NoActionBar);
         P.Z = ZoneId.of(adi(c) ? "Asia/Kolkata" : "Asia/Dubai"); }
@@ -1953,6 +1954,8 @@ public class M extends Activity {
         LinearLayout apCard = U.card(this);
         apCard.addView(switchRow("sys", false, "Follow system", "Match the phone’s light or dark mode"));
         apCard.addView(U.divider(this));
+        apCard.addView(switchRow("hc", false, "High contrast", "Stronger outlines and text in your current theme"));
+        apCard.addView(U.divider(this));
         apCard.addView(themeRow("athm", "Dark mode theme"));
         apCard.addView(U.divider(this));
         apCard.addView(themeRow("lthm", "Light mode theme"));
@@ -2479,7 +2482,7 @@ public class M extends Activity {
         sw.setOnCheckedChangeListener((v, isOn) -> {
             if (key.equals("sys") && !isOn) sp(this).edit().putBoolean("lm", U.light).apply(); // stay as shown
             sp(this).edit().putBoolean(key, isOn).apply();
-            if (key.equals("sys")) { v.post(() -> themeChanged(true)); return; }
+            if (key.equals("sys") || key.equals("hc")) { v.post(() -> themeChanged(true)); return; }
             if (key.equals("off")) { after(this); v.post(() -> themeChanged(true)); return; }
             if (key.equals("sd") && isOn) { sp(this).edit().putBoolean(key, false).apply(); v.post(this::sdAsk); return; }
             if (isOn && (key.equals("az") || key.equals("ri") || key.equals("np") || key.equals("ti") || key.equals("ka"))) askNotif();
