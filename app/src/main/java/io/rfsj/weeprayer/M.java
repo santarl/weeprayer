@@ -961,14 +961,11 @@ public class M extends Activity {
         else super.onBackPressed();
     }
 
-    void showConfig(boolean open) { showConfig(open, true); }
-
-    void showConfig(boolean open, boolean fade) {
+    void showConfig(boolean open) {
         inConf = open;
         viewIdx = -1;
         stopSwipeAnim();
         setContentView(open ? confV : mainV);
-        if (fade) U.fadeIn(open ? confV : mainV);
         if (open) {
             for (Runnable r : repaints) r.run();
             gates();
@@ -2224,7 +2221,7 @@ public class M extends Activity {
         mainV.removeCallbacks(tick);
         mainV = U.term ? buildTerm() : buildMain();
         confV = buildConfig();
-        showConfig(config, false); // the theme switch brings its own animation
+        showConfig(config);
         mainV.postDelayed(tick, 1000);
         confV.post(() -> cfgSv.scrollTo(0, y));
     }

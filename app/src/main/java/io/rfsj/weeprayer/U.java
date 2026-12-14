@@ -225,12 +225,6 @@ final class U {
                 : HapticFeedbackConstants.VIRTUAL_KEY);
     }
 
-    /** Short fade-in for a screen that was just put on display; skipped when the system animations are off. */
-    static void fadeIn(View v) {
-        v.setAlpha(0f);
-        v.animate().alpha(1f).setDuration(160).start();
-    }
-
     /** Runs swap (it rebuilds the screen in the new theme) and shows the result as a circle growing from src over a snapshot of the old screen. */
     static void reveal(Activity a, View src, Runnable swap) {
         ViewGroup decor = (ViewGroup) a.getWindow().getDecorView();
