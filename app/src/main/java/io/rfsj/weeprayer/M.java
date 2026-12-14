@@ -1258,7 +1258,8 @@ public class M extends Activity {
         l3Bell = new ImageView(this);
         l3Bell.setPadding(U.dp(this, 10), U.dp(this, 10), U.dp(this, 10), U.dp(this, 10));
         l3Bell.setBackground(U.ripple(this, 0, 0, 20));
-        l3Bell.setOnClickListener(v -> { // the switch it flips already gives the haptic
+        l3Bell.setOnClickListener(v -> { // the Settings switch it flips is off screen here, so it cannot give the haptic
+            U.tap(v);
             boolean next = !on(this, "l3r", false);
             if (next) askNotif();
             // the Settings switch writes the pref, reschedules and redraws, so the two cannot disagree
