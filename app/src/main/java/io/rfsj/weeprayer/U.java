@@ -215,12 +215,15 @@ final class U {
         return new RippleDrawable(ColorStateList.valueOf(light ? 0x22000000 : 0x33FFFFFF), base, mask);
     }
 
+    /** The Haptics switch in Settings; off silences every tick. */
+    static boolean hap = true;
+
     /** Light tick for a button press. Follows the system touch-feedback setting; no permission needed. */
-    static void tap(View v) { v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); }
+    static void tap(View v) { if (hap) v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); }
 
     /** Tick for a switch flip: the distinct on/off feel on Android 14+, a plain tick before that. */
     static void tog(View v, boolean on) {
-        v.performHapticFeedback(Build.VERSION.SDK_INT >= 34
+        if (hap) v.performHapticFeedback(Build.VERSION.SDK_INT >= 34
                 ? (on ? HapticFeedbackConstants.TOGGLE_ON : HapticFeedbackConstants.TOGGLE_OFF)
                 : HapticFeedbackConstants.VIRTUAL_KEY);
     }

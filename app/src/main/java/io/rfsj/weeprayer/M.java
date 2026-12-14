@@ -168,6 +168,7 @@ public class M extends Activity {
         int i = val(c, "athm", 0, 0, U.PAL.length - 1);
         if (lm) { int l = val(c, "lthm", -1, -1, U.PAL.length - 1); if (l >= 0) i = l; } // -1 is Auto
         U.hc = on(c, "hc", false);
+        U.hap = on(c, "hap", true);
         U.theme(i, lm);
         c.setTheme(lm ? android.R.style.Theme_DeviceDefault_Light_NoActionBar : android.R.style.Theme_DeviceDefault_NoActionBar);
         P.Z = ZoneId.of(adi(c) ? "Asia/Kolkata" : "Asia/Dubai"); }
@@ -1967,6 +1968,8 @@ public class M extends Activity {
         apCard.addView(U.divider(this));
         apCard.addView(switchRow("hc", false, "High contrast", "Stronger outlines and text in your current theme"));
         apCard.addView(U.divider(this));
+        apCard.addView(switchRow("hap", true, "Haptics", "Small taps when you press buttons and flip switches"));
+        apCard.addView(U.divider(this));
         apCard.addView(themeRow("athm", "Dark mode theme"));
         apCard.addView(U.divider(this));
         apCard.addView(themeRow("lthm", "Light mode theme"));
@@ -2494,6 +2497,7 @@ public class M extends Activity {
         U.styleSwitch(sw);
         sw.setChecked(on(this, key, def));
         sw.setOnCheckedChangeListener((v, isOn) -> {
+            if (key.equals("hap")) U.hap = isOn; // turning it off is silent
             U.tog(v, isOn);
             if (key.equals("sys") && !isOn) sp(this).edit().putBoolean("lm", U.light).apply(); // stay as shown
             sp(this).edit().putBoolean(key, isOn).apply();

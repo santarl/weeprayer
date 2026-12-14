@@ -114,7 +114,7 @@ public class K extends Activity {
                     if (!drag) return false;
                     hx = Math.max(lo(), Math.min(hi(), e.getX()));
                     boolean now = frac() <= 0.1f || frac() >= 0.9f;
-                    if (now && !armed) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                    if (now && !armed && U.hap) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                     armed = now;
                     invalidate();
                     return true;
