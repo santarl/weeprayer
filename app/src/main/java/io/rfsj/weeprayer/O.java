@@ -29,6 +29,26 @@ final class O {
     private static Context upCtx;
     private static final Handler h = new Handler(Looper.getMainLooper());
     private static final Runnable tick = O::update;
+    // The app's own screen is in front: the overlay stays hidden. `wanted` remembers what to bring back afterwards.
+    private static boolean front, wanted, wCu;
+    private static long wWhen;
+    private static int wColor;
+    private static String wTitle = "";
+    private static Context wCtx;
+    private static final Runnable back = O::reshow;
+
+    /** Called by the app's screens as they come to or leave the front; the short delay avoids a flash while moving between them. */
+    static void front(boolean f) {
+        front = f;
+        h.removeCallbacks(back);
+        if (f) hideNow(); else h.postDelayed(back, 400);
+    }
+
+    private static void reshow() {
+        if (!wanted || front) return;
+        if (wCu ? System.currentTimeMillis() >= upEnd : wWhen <= System.currentTimeMillis()) { wanted = false; return; }
+        show(wCtx, wWhen, wColor, wTitle, wCu);
+    }
 
     /** "PRAYER NAME IN" above a big timer; shared with the position editor so both look identical. */
     static LinearLayout make(Context c, int color) {
@@ -99,6 +119,8 @@ final class O {
         if (!cu) upOn = false;                       // a new countdown replaces the count-up
         if (!M.on(c, "ov", false) || !Settings.canDrawOverlays(c)) { hide(); return; }
         Context a = c.getApplicationContext();
+        wanted = true; wCu = cu; wWhen = when; wColor = color; wTitle = title; wCtx = a;
+        if (front) return;
         h.post(() -> {
             hideNow();
             up = cu;
@@ -137,7 +159,7 @@ final class O {
     /** Dismissed by the user: an alarm ending must not bring the count-up back. */
     static void end() { upOn = false; hide(); }
 
-    static void hide() { h.post(O::hideNow); }
+    static void hide() { wanted = false; h.post(O::hideNow); }
 
     private static void hideNow() {
         h.removeCallbacks(tick);

@@ -880,6 +880,7 @@ public class M extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        O.front(true);
         loc(this);
         if (fresh(this) && !paused(this) && sp(this).getLong("nra", 0) <= System.currentTimeMillis()) scheduleRing(this);
         mainV.removeCallbacks(tick);
@@ -948,6 +949,7 @@ public class M extends Activity {
 
     @Override protected void onPause() {
         super.onPause();
+        O.front(false);
         viewIdx = -1;   // come back to your own location
         stopSwipeAnim();
         mainV.removeCallbacks(tick);
