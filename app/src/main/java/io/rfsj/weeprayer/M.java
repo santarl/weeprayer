@@ -1481,7 +1481,7 @@ public class M extends Activity {
                 pAzaan[i].setTextColor(isNext ? col(i) : U.TXT);
                 boolean rowIq = on(this, "tiq", false); // off by default: the big card already shows iqamah
                 pIqamah[i].setText(rowIq ? "Iqamah " + fmt(this, P.addMinutesHm(tr[i + 1], iq(this, i))) : "");
-                pIqamah[i].setVisibility(rowIq ? View.VISIBLE : View.INVISIBLE);
+                pIqamah[i].setVisibility(rowIq ? View.VISIBLE : View.GONE);
             }
 
             boolean showTom = afterIshaToday && tom != null && !roll;
