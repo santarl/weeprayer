@@ -187,4 +187,8 @@ public class V extends Activity {
                 .apply();
         finish();
     }
+
+    @Override protected void onResume() { super.onResume(); O.front(true); }
+
+    @Override protected void onPause() { super.onPause(); O.front(false); }
 }
