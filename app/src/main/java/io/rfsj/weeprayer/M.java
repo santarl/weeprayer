@@ -135,6 +135,7 @@ public class M extends Activity {
 
     // Reminder rows in Settings
     LinearLayout azoBox;
+    final ArrayList<View> scBtns = new ArrayList<>(); // the tick buttons beside the azaan offsets, shown while "Use system Clock app" is on
     View azSoundRow, riSoundRow, rimRow, sdRow, sdtRow;
     /** Settings controls that must redraw from the prefs when Settings opens. */
     final List<Runnable> repaints = new ArrayList<>();
@@ -2002,13 +2003,16 @@ public class M extends Activity {
         // 2. Reminder sound
         f.addView(U.sectionLabel(this, "Reminder Sound"));
         LinearLayout sndCard = U.card(this);
+        scBtns.clear();
+        sndCard.addView(switchRow("sc", false, "Use system Clock app", "Shows a tick beside each azaan offset that adds a one-time alarm to your Clock app"));
+        sndCard.addView(U.divider(this));
         azSoundRow = triRow("az", "azr", "At Azaan time");
         sndCard.addView(azSoundRow);
         azoBox = new LinearLayout(this);
         azoBox.setOrientation(LinearLayout.VERTICAL);
-        azoBox.addView(stepperRow("azo", 0, 0, 60, "Minutes before Azaan", "Rings this early, for every prayer. 0 is at azaan time"));
-        for (int i = 0; i < 5; i++) azoBox.addView(stepperRow("azo" + i, 0, 0, 60, P.N[i] + " extra", "Added to the minutes above, for this prayer only"));
-        azoBox.addView(stepperRow("azo5", 0, 0, 60, "Last 1/3 of night offset", "Minutes before the last third starts. The minutes above do not apply"));
+        azoBox.addView(scTick(stepperRow("azo", 0, 0, 60, "Minutes before Azaan", "Rings this early, for every prayer. 0 is at azaan time"), -1));
+        for (int i = 0; i < 5; i++) azoBox.addView(scTick(stepperRow("azo" + i, 0, 0, 60, P.N[i] + " extra", "Added to the minutes above, for this prayer only"), i));
+        azoBox.addView(scTick(stepperRow("azo5", 0, 0, 60, "Last 1/3 of night offset", "Minutes before the last third starts. The minutes above do not apply"), 5));
         sndCard.addView(azoBox);
         sndCard.addView(U.divider(this));
         riSoundRow = triRow("ri", "rir", "Before Iqamah");
@@ -2519,6 +2523,7 @@ public class M extends Activity {
         sw.setOnCheckedChangeListener((v, isOn) -> {
             if (key.equals("hap")) U.hap = isOn; // turning it off is silent
             U.tog(v, isOn);
+            if (key.equals("sc")) for (View b : scBtns) b.setVisibility(isOn ? View.VISIBLE : View.GONE);
             if (key.equals("sys") && !isOn) sp(this).edit().putBoolean("lm", U.light).apply(); // stay as shown
             sp(this).edit().putBoolean(key, isOn).apply();
             if (key.equals("sys") || key.equals("hc")) { v.post(() -> U.reveal(this, v, () -> themeChanged(true))); return; }
@@ -2785,6 +2790,31 @@ public class M extends Activity {
         pill.addView(plus, new LinearLayout.LayoutParams(U.dp(this, 34), U.dp(this, 34)));
         r.addView(pill);
         return r;
+    }
+
+    /** Adds a tick button to the right of an offset row; it asks first, then adds that row's alarm(s) to the Clock app (idx as in scAdd). Only shown while "Use system Clock app" is on. */
+    LinearLayout scTick(LinearLayout row, int idx) {
+        TextView b = U.txt(this, "\u2713", 18f, U.ACCENT_TXT, true);
+        b.setGravity(Gravity.CENTER);
+        b.setBackground(U.ripple(this, 0, 0, 20));
+        b.setContentDescription("Add to the Clock app");
+        b.setVisibility(on(this, "sc", false) ? View.VISIBLE : View.GONE);
+        b.setOnClickListener(v -> {
+            U.tap(v);
+            new AlertDialog.Builder(this)
+                    .setTitle("Add to your Clock app?")
+                    .setMessage("This adds one-time alarm(s) named \u201Cweeprayer: \u2026\u201D to your Clock app, at the next azaan minus the offset above. "
+                            + "They are not removed for you: even one-time alarms can stay in the Clock app after they ring, and adding them again adds more. "
+                            + "You have to clear them yourself in the Clock app, so they can clutter its list.")
+                    .setPositiveButton("Add", (d, w) -> scAdd(idx))
+                    .setNegativeButton("Cancel", null)
+                    .show();
+        });
+        scBtns.add(b);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(U.dp(this, 40), U.dp(this, 40));
+        lp.leftMargin = U.dp(this, 4);
+        row.addView(b, lp);
+        return row;
     }
 
     /** Adds one-time alarms to the system Clock app, each ringing at the next azaan minus its offset: prayer idx (0-4), 5 for the last third, or -1 for all five prayers. Labelled "weeprayer: ..." so the user can tell them apart. */
