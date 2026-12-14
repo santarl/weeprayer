@@ -302,7 +302,7 @@ final class P {
             LocalDate d = LocalDate.parse(f[0]);
             if (ringL3) {
                 long q = third(lines, d);
-                if (q != 0) best = pick(best, q, 1, 5, q, afterKey);
+                if (q != 0) best = pick(best, q - azo[5] * 60000L, 1, 5, q, afterKey);
             }
             for (int i = 0; i < 5; i++) {
                 long t = at(d, f[i + 1]);

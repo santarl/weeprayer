@@ -185,10 +185,11 @@ public class M extends Activity {
         return a;
     }
 
-    /** Minutes the azaan alarm rings early, per prayer: the all-prayers "azo" plus that prayer's own "azo0".."azo4" (both 0 by default). */
+    /** Minutes the azaan alarm (and, at index 5, the last-third reminder) rings early, per prayer: the all-prayers "azo" plus that prayer's own "azo0".."azo4" (both 0 by default). */
     static int[] azoAll(Context c) {
-        int[] a = new int[5];
+        int[] a = new int[6];
         for (int i = 0; i < 5; i++) a[i] = val(c, "azo", 0, 0, 60) + val(c, "azo" + i, 0, 0, 60);
+        a[5] = val(c, "azo5", 0, 0, 60); // the last third has its own, not added to the all-prayers minutes
         return a;
     }
 
@@ -1273,6 +1274,7 @@ public class M extends Activity {
             // the Settings switch writes the pref, reschedules and redraws, so the two cannot disagree
             ((Switch) ((ViewGroup) l3rRow).getChildAt(1)).setChecked(next);
         });
+        l3Bell.setOnLongClickListener(v -> { azoDial(5); return true; });
         l3Row.addView(l3Bell, new LinearLayout.LayoutParams(U.dp(this, 40), U.dp(this, 40)));
         schedCard.addView(l3Row);
 
@@ -2006,6 +2008,7 @@ public class M extends Activity {
         azoBox.setOrientation(LinearLayout.VERTICAL);
         azoBox.addView(stepperRow("azo", 0, 0, 60, "Minutes before Azaan", "Rings this early, for every prayer. 0 is at azaan time"));
         for (int i = 0; i < 5; i++) azoBox.addView(stepperRow("azo" + i, 0, 0, 60, P.N[i] + " extra", "Added to the minutes above, for this prayer only"));
+        azoBox.addView(stepperRow("azo5", 0, 0, 60, "Last 1/3 of night offset", "Minutes before the last third starts. The minutes above do not apply"));
         sndCard.addView(azoBox);
         sndCard.addView(U.divider(this));
         riSoundRow = triRow("ri", "rir", "Before Iqamah");
@@ -2784,21 +2787,21 @@ public class M extends Activity {
         return r;
     }
 
-    /** The round dial for how many extra minutes before azaan prayer k rings (the "azo"+k setting). */
+    /** The round dial for how many extra minutes before azaan prayer k (5 = the last third) rings (the "azo"+k setting). */
     void azoDial(int k) {
-        final int g = val(this, "azo", 0, 0, 60);
+        final int g = k == 5 ? 0 : val(this, "azo", 0, 0, 60);
         final int[] pick = {val(this, "azo" + k, 0, 0, 60)};
         LinearLayout b = new LinearLayout(this);
         b.setOrientation(LinearLayout.VERTICAL);
         b.setGravity(Gravity.CENTER_HORIZONTAL);
         b.setPadding(U.dp(this, 20), U.dp(this, 20), U.dp(this, 20), U.dp(this, 8));
         b.setBackground(U.round(U.CARD, U.STROKE, U.dp(this, 24)));
-        TextView ttl = U.txt(this, P.N[k] + " extra offset", 17f, U.TXT, true);
+        TextView ttl = U.txt(this, k == 5 ? "Last 1/3 of night offset" : P.N[k] + " extra offset", 17f, U.TXT, true);
         ttl.setGravity(Gravity.CENTER);
         b.addView(ttl);
         TextView sum = U.txt(this, "", 13f, U.TXT_MUTED, false);
         sum.setGravity(Gravity.CENTER);
-        Runnable show = () -> sum.setText("Rings " + (g + pick[0]) + " min before azaan" + (g > 0 ? " (" + g + " for all prayers + " + pick[0] + ")" : ""));
+        Runnable show = () -> sum.setText("Rings " + (g + pick[0]) + (k == 5 ? " min before the last third" : " min before azaan") + (g > 0 ? " (" + g + " for all prayers + " + pick[0] + ")" : ""));
         show.run();
         b.addView(new U.Dial(this, pick[0], n -> { pick[0] = n; show.run(); }));
         b.addView(sum);
