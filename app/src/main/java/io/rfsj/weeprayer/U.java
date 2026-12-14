@@ -17,6 +17,7 @@ import android.provider.Settings;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewAnimationUtils;
 import android.view.ViewGroup;
@@ -213,6 +214,43 @@ final class U {
         GradientDrawable base = round(fill, stroke, dp(c, rDp));
         GradientDrawable mask = round(0xFFFFFFFF, 0, dp(c, rDp));
         return new RippleDrawable(ColorStateList.valueOf(light ? 0x22000000 : 0x33FFFFFF), base, mask);
+    }
+
+    /** A round 0-60 minute dial, like a clock face: drag the handle round; one lap is an hour. */
+    static class Dial extends View {
+        int v;
+        final java.util.function.IntConsumer on;
+        final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+
+        Dial(Context c, int start, java.util.function.IntConsumer on) { super(c); v = start; this.on = on; p.setStrokeCap(android.graphics.Paint.Cap.ROUND); p.setTextAlign(android.graphics.Paint.Align.CENTER); }
+
+        @Override protected void onMeasure(int w, int h) { int s = dp(getContext(), 240); setMeasuredDimension(s, s); }
+
+        @Override protected void onDraw(Canvas c) {
+            float m = getWidth() / 2f, r = m - dp(getContext(), 26), t = dp(getContext(), 8);
+            p.setStyle(android.graphics.Paint.Style.STROKE); p.setStrokeWidth(t);
+            p.setColor(STROKE); c.drawCircle(m, m, r, p);
+            p.setStrokeWidth(dp(getContext(), 1.5f));
+            for (int i = 0; i < 12; i++) { double a = Math.PI / 6 * i; c.drawLine(m + (float) Math.sin(a) * (r + t), m - (float) Math.cos(a) * (r + t), m + (float) Math.sin(a) * (r + t * 2), m - (float) Math.cos(a) * (r + t * 2), p); }
+            p.setStrokeWidth(t); p.setColor(ACCENT);
+            c.drawArc(m - r, m - r, m + r, m + r, -90, v * 6f, false, p);
+            double a = Math.PI / 30 * v;
+            p.setStyle(android.graphics.Paint.Style.FILL);
+            c.drawCircle(m + (float) Math.sin(a) * r, m - (float) Math.cos(a) * r, t * 2, p);
+            p.setColor(TXT); p.setTextSize(dp(getContext(), 40));
+            c.drawText(String.valueOf(v), m, m + dp(getContext(), 8), p);
+            p.setColor(TXT_MUTED); p.setTextSize(dp(getContext(), 14));
+            c.drawText("min", m, m + dp(getContext(), 32), p);
+        }
+
+        @Override public boolean onTouchEvent(MotionEvent e) {
+            if (e.getAction() == MotionEvent.ACTION_DOWN) getParent().requestDisallowInterceptTouchEvent(true);
+            float m = getWidth() / 2f;
+            int n = Math.round((float) (Math.atan2(e.getX() - m, m - e.getY()) / Math.PI * 30 + 60)) % 60;
+            if (v > 50 && n < 10) n = 60; else if (v < 10 && n > 50) n = 0; // stop at 0 and 60 instead of wrapping round
+            if (n != v) { v = n; invalidate(); if (hap) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); on.accept(n); }
+            return true;
+        }
     }
 
     /** The Haptics switch in Settings; off silences every tick. */

@@ -1220,6 +1220,7 @@ public class M extends Activity {
                 after(this);
                 draw();
             });
+            bell.setOnLongClickListener(v -> { azoDial(k); return true; });
             r.addView(bell, new LinearLayout.LayoutParams(U.dp(this, 40), U.dp(this, 40)));
             pBells[i] = bell;
 
@@ -2781,6 +2782,25 @@ public class M extends Activity {
         pill.addView(plus, new LinearLayout.LayoutParams(U.dp(this, 34), U.dp(this, 34)));
         r.addView(pill);
         return r;
+    }
+
+    /** The round dial for how many extra minutes before azaan prayer k rings (the "azo"+k setting). */
+    void azoDial(int k) {
+        final int g = val(this, "azo", 0, 0, 60);
+        final int[] pick = {val(this, "azo" + k, 0, 0, 60)};
+        LinearLayout b = new LinearLayout(this);
+        b.setOrientation(LinearLayout.VERTICAL);
+        b.setGravity(Gravity.CENTER_HORIZONTAL);
+        b.setPadding(U.dp(this, 16), U.dp(this, 8), U.dp(this, 16), 0);
+        TextView sum = U.txt(this, "", 13f, U.TXT_MUTED, false);
+        sum.setGravity(Gravity.CENTER);
+        Runnable show = () -> sum.setText("Rings " + (g + pick[0]) + " min before azaan" + (g > 0 ? " (" + g + " for all prayers + " + pick[0] + ")" : ""));
+        show.run();
+        b.addView(new U.Dial(this, pick[0], n -> { pick[0] = n; show.run(); }));
+        b.addView(sum);
+        new AlertDialog.Builder(this).setTitle(P.N[k] + " extra offset").setView(b)
+                .setPositiveButton("Set", (d, w) -> { sp(this).edit().putInt("azo" + k, pick[0]).apply(); after(this); })
+                .setNegativeButton("Cancel", null).show();
     }
 
     LinearLayout iqBox() {
