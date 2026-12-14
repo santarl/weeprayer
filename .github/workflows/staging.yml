@@ -1,7 +1,8 @@
 name: staging
-# Manual: Actions -> staging -> Run workflow, with Branch set to "staging".
+# Manual: Actions -> staging -> Run workflow, with Branch set to any branch.
 # Builds a signed side-by-side APK and publishes it as a GitHub pre-release
 # named after the commit it was built from (tag: staging-<short sha>).
+# The release notes say which branch it was built from.
 on: workflow_dispatch
 permissions:
   contents: write
@@ -10,10 +11,6 @@ jobs:
   prerelease:
     runs-on: ubuntu-latest
     steps:
-      - name: Only build from the staging branch
-        run: |
-          [ "$GITHUB_REF_NAME" = "staging" ] || { echo "::error::Run this on the staging branch (got $GITHUB_REF_NAME)"; exit 1; }
-
       - uses: actions/checkout@v4
 
       - name: Name this build after its commit
@@ -63,7 +60,7 @@ jobs:
             gh release upload "$TAG" "$APK" --clobber
           else
             {
-              echo "Staging build of commit [\`${{ steps.v.outputs.sha7 }}\`](${{ github.server_url }}/${{ github.repository }}/commit/$GITHUB_SHA)"
+              echo "Staging build of commit [\`${{ steps.v.outputs.sha7 }}\`](${{ github.server_url }}/${{ github.repository }}/commit/$GITHUB_SHA) from branch \`$GITHUB_REF_NAME\`"
               echo
               git log -1 --format='%s%n%n%b'
             } > notes.md
