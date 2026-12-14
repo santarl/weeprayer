@@ -134,6 +134,7 @@ public class M extends Activity {
     TextView tomorrowTime, l3Time, l3Left, footerText, schedTitle;
 
     // Reminder rows in Settings
+    LinearLayout azoBox;
     View azSoundRow, riSoundRow, rimRow, sdRow, sdtRow;
     /** Settings controls that must redraw from the prefs when Settings opens. */
     final List<Runnable> repaints = new ArrayList<>();
@@ -181,6 +182,13 @@ public class M extends Activity {
     static int[] iqAll(Context c) {
         int[] a = new int[5];
         for (int i = 0; i < 5; i++) a[i] = iq(c, i);
+        return a;
+    }
+
+    /** Minutes the azaan alarm rings early, per prayer: the all-prayers "azo" plus that prayer's own "azo0".."azo4" (both 0 by default). */
+    static int[] azoAll(Context c) {
+        int[] a = new int[5];
+        for (int i = 0; i < 5; i++) a[i] = val(c, "azo", 0, 0, 60) + val(c, "azo" + i, 0, 0, 60);
         return a;
     }
 
@@ -344,11 +352,11 @@ public class M extends Activity {
         int iqMask = on(c, "iqa", false) ? pm : 0;
         int biq = beforeIq(c);
         List<String> l = lines(c);
-        List<long[]> events = P.upcomingRings(l, rk, azMask, l3r, iqMask, iqAll(c), biq, pm, RING_SLOTS);
+        List<long[]> events = P.upcomingRings(l, rk, azMask, l3r, iqMask, iqAll(c), biq, pm, azoAll(c), RING_SLOTS);
         while (!events.isEmpty() && events.get(0)[0] < now - STALE) {
             long[] skipped = events.get(0);
             rk = P.key(skipped[0], (int) skipped[1]);
-            events = P.upcomingRings(l, rk, azMask, l3r, iqMask, iqAll(c), biq, pm, RING_SLOTS);
+            events = P.upcomingRings(l, rk, azMask, l3r, iqMask, iqAll(c), biq, pm, azoAll(c), RING_SLOTS);
         }
         AlarmManager am = c.getSystemService(AlarmManager.class);
         boolean exact = Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms();
@@ -1993,6 +2001,11 @@ public class M extends Activity {
         LinearLayout sndCard = U.card(this);
         azSoundRow = triRow("az", "azr", "At Azaan time");
         sndCard.addView(azSoundRow);
+        azoBox = new LinearLayout(this);
+        azoBox.setOrientation(LinearLayout.VERTICAL);
+        azoBox.addView(stepperRow("azo", 0, 0, 60, "Minutes before Azaan", "Rings this early, for every prayer. 0 is at azaan time"));
+        for (int i = 0; i < 5; i++) azoBox.addView(stepperRow("azo" + i, 0, 0, 60, P.N[i] + " extra", "Added to the minutes above, for this prayer only"));
+        sndCard.addView(azoBox);
         sndCard.addView(U.divider(this));
         riSoundRow = triRow("ri", "rir", "Before Iqamah");
         sndCard.addView(riSoundRow);
@@ -2830,6 +2843,7 @@ public class M extends Activity {
         en(azSoundRow, !clock);   // Off lives in this row, so it must stay tappable while the reminder is off
         en(riSoundRow, true);
         en(rimRow, on(this, "ri", true));
+        en(azoBox, on(this, "az", true));
     }
 
     void updatePermBadges() {
