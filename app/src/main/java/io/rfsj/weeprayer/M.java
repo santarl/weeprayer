@@ -2497,7 +2497,7 @@ public class M extends Activity {
             U.tog(v, isOn);
             if (key.equals("sys") && !isOn) sp(this).edit().putBoolean("lm", U.light).apply(); // stay as shown
             sp(this).edit().putBoolean(key, isOn).apply();
-            if (key.equals("sys") || key.equals("hc")) { v.post(() -> themeChanged(true)); return; }
+            if (key.equals("sys") || key.equals("hc")) { v.post(() -> U.reveal(this, v, () -> themeChanged(true))); return; }
             if (key.equals("off")) { after(this); v.post(() -> themeChanged(true)); return; }
             if (key.equals("sd") && isOn) { sp(this).edit().putBoolean(key, false).apply(); v.post(this::sdAsk); return; }
             if (isOn && (key.equals("az") || key.equals("ri") || key.equals("np") || key.equals("ti") || key.equals("ka"))) askNotif();
