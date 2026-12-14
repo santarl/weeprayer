@@ -48,7 +48,7 @@ public class T extends BroadcastReceiver {
             boolean fresh = (now - fireAt < M.STALE) || (k == 1 && !third && now < iqAt);
 
             if (M.EVT_RING.equals(a)) {
-                M.sp(c).edit().putLong("rk", key).commit();
+                M.sp(c).edit().putLong("rk", Math.max(key, M.sp(c).getLong("rk", 0))).commit();
                 M.scheduleRing(c);
             }
 
