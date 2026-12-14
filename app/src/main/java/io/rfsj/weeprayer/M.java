@@ -1034,10 +1034,13 @@ public class M extends Activity {
         jumLp.leftMargin = U.dp(this, 8);
         hdrJumuah.setVisibility(View.GONE);
         dateRow.addView(hdrJumuah, jumLp);
-        hdrLeft.addView(dateRow);
-        hdrNow = U.txt(this, "", 13f, U.TXT_MUTED, false);   // preview only; wraps inside the left column
+        hdrNow = U.txt(this, "", 13f, U.TXT_MUTED, false);   // preview only; the place's current time, at the end of the date line
+        hdrNow.setSingleLine(true);
         hdrNow.setVisibility(View.GONE);
-        hdrLeft.addView(hdrNow);
+        LinearLayout.LayoutParams nowLp = new LinearLayout.LayoutParams(-2, -2);
+        nowLp.leftMargin = U.dp(this, 8);
+        dateRow.addView(hdrNow, nowLp);
+        hdrLeft.addView(dateRow);
 
         hdr.addView(hdrLeft, new LinearLayout.LayoutParams(0, -2, 1));
 
@@ -1632,10 +1635,7 @@ public class M extends Activity {
         hdrLoc.setText(LOC_NAME[vi] + "  \u2022  " + LOC_ABBR[vi]);
         hdrDate.setText(d.format(DATE_FMT));
         Instant at = Instant.ofEpochMilli(now);
-        int diff = (z.getRules().getOffset(at).getTotalSeconds()
-                - ZoneId.of(LOC_ZONE[me]).getRules().getOffset(at).getTotalSeconds()) / 60;
-        hdrNow.setText(fmt(this, at.atZone(z).toLocalTime().toString().substring(0, 5)) + " now  \u2022  "
-                + Math.abs(diff) / 60 + "h " + Math.abs(diff) % 60 + "m " + (diff < 0 ? "behind" : "ahead"));
+        hdrNow.setText("\u2022  " + fmt(this, at.atZone(z).toLocalTime().toString().substring(0, 5)));
         hdrNow.setVisibility(View.VISIBLE);
         hdrJumuah.setVisibility(d.getDayOfWeek() == DayOfWeek.FRIDAY ? View.VISIBLE : View.GONE);
         footerText.setText("Preview of " + LOC_NAME[vi] + "  \u2022  your alarms and settings are unchanged\n"
