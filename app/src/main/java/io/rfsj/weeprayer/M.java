@@ -2523,7 +2523,7 @@ public class M extends Activity {
         sw.setOnCheckedChangeListener((v, isOn) -> {
             if (key.equals("hap")) U.hap = isOn; // turning it off is silent
             U.tog(v, isOn);
-            if (key.equals("sc")) for (View b : scBtns) b.setVisibility(isOn ? View.VISIBLE : View.GONE);
+            if (key.equals("sc")) for (View b : scBtns) b.setVisibility(isOn && !scDone((Integer) b.getTag()) ? View.VISIBLE : View.GONE);
             if (key.equals("sys") && !isOn) sp(this).edit().putBoolean("lm", U.light).apply(); // stay as shown
             sp(this).edit().putBoolean(key, isOn).apply();
             if (key.equals("sys") || key.equals("hc")) { v.post(() -> U.reveal(this, v, () -> themeChanged(true))); return; }
@@ -2792,13 +2792,27 @@ public class M extends Activity {
         return r;
     }
 
+    /** Whether prayer i (5 = last third, -1 = all five) already has its next alarm in the Clock app, so it is not added twice. */
+    boolean scDone(int i) {
+        long now = System.currentTimeMillis();
+        if (i < 0) { for (int j = 0; j < 5; j++) if (sp(this).getLong("sca" + j, 0) <= now) return false; return true; }
+        return sp(this).getLong("sca" + i, 0) > now;
+    }
+
+    /** Shows each tick button only while "Use system Clock app" is on and its alarm is not in the Clock app yet. */
+    void scRefresh() {
+        boolean sc = on(this, "sc", false);
+        for (View b : scBtns) b.setVisibility(sc && !scDone((Integer) b.getTag()) ? View.VISIBLE : View.GONE);
+    }
+
     /** Adds a tick button to the right of an offset row; it asks first, then adds that row's alarm(s) to the Clock app (idx as in scAdd). Only shown while "Use system Clock app" is on. */
     LinearLayout scTick(LinearLayout row, int idx) {
         TextView b = U.txt(this, "\u2713", 18f, U.ACCENT_TXT, true);
         b.setGravity(Gravity.CENTER);
         b.setBackground(U.ripple(this, 0, 0, 20));
         b.setContentDescription("Add to the Clock app");
-        b.setVisibility(on(this, "sc", false) ? View.VISIBLE : View.GONE);
+        b.setTag(idx);
+        b.setVisibility(on(this, "sc", false) && !scDone(idx) ? View.VISIBLE : View.GONE);
         b.setOnClickListener(v -> {
             U.tap(v);
             new AlertDialog.Builder(this)
@@ -2825,6 +2839,7 @@ public class M extends Activity {
         long now = System.currentTimeMillis();
         int n = 0;
         for (int i = idx < 0 ? 0 : idx; i <= (idx < 0 ? 4 : idx); i++) {
+            if (scDone(i)) continue; // already in the Clock app: no duplicate
             LocalDate d = Instant.ofEpochMilli(now).atZone(P.Z).toLocalDate();
             for (int k = 0; k < 3; k++, d = d.plusDays(1)) {
                 long t = 0;
@@ -2840,6 +2855,7 @@ public class M extends Activity {
                             .putExtra(AlarmClock.EXTRA_MINUTES, lt.getMinute())
                             .putExtra(AlarmClock.EXTRA_MESSAGE, "weeprayer: " + (i == 5 ? "Last 1/3 of night" : P.N[i] + " azaan") + " " + lt)
                             .putExtra(AlarmClock.EXTRA_SKIP_UI, true));
+                    sp(this).edit().putLong("sca" + i, t).apply(); // remembered until that alarm time passes
                     n++;
                 } catch (Exception e) {
                     android.widget.Toast.makeText(this, "No Clock app could add the alarm", android.widget.Toast.LENGTH_LONG).show();
@@ -2848,7 +2864,8 @@ public class M extends Activity {
                 break;
             }
         }
-        android.widget.Toast.makeText(this, n + (n == 1 ? " alarm" : " alarms") + " added to your Clock app", android.widget.Toast.LENGTH_LONG).show();
+        scRefresh();
+        android.widget.Toast.makeText(this, n == 0 ? "Already in your Clock app" : n + (n == 1 ? " alarm" : " alarms") + " added to your Clock app", android.widget.Toast.LENGTH_LONG).show();
     }
 
     /** The round dial for how many extra minutes before azaan prayer k (5 = the last third) rings (the "azo"+k setting). */
