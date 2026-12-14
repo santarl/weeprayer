@@ -1069,7 +1069,7 @@ public class M extends Activity {
         gear.setPadding(U.dp(this, 11), U.dp(this, 11), U.dp(this, 11), U.dp(this, 11));
         gear.setBackground(U.ripple(this, U.CARD, U.STROKE, 14));
         gear.setContentDescription("Settings");
-        gear.setOnClickListener(v -> showConfig(true));
+        gear.setOnClickListener(v -> { U.tap(v); showConfig(true); });
         hdr.addView(gear, new LinearLayout.LayoutParams(U.dp(this, 44), U.dp(this, 44)));
         content.addView(hdr);
 
@@ -1934,7 +1934,7 @@ public class M extends Activity {
         backBtn.setPadding(U.dp(this, 10), U.dp(this, 10), U.dp(this, 10), U.dp(this, 10));
         backBtn.setBackground(U.ripple(this, 0, 0, 12));
         backBtn.setContentDescription("Back");
-        backBtn.setOnClickListener(v -> showConfig(false));
+        backBtn.setOnClickListener(v -> { U.tap(v); showConfig(false); });
         topBar.addView(backBtn, new LinearLayout.LayoutParams(U.dp(this, 44), U.dp(this, 44)));
 
         TextView title = U.txt(this, "Settings", 19f, U.TXT, true);
@@ -2335,7 +2335,7 @@ public class M extends Activity {
                     TextView more = U.txt(M.this, "More \u203A", 12.5f, U.TXT_DIM, true);
                     more.setPadding(U.dp(M.this, 12), U.dp(M.this, 7), U.dp(M.this, 12), U.dp(M.this, 7));
                     more.setBackground(U.round(0, U.STROKE, U.dp(M.this, 99)));
-                    more.setOnClickListener(v -> { shown[0] += 3; run(); });
+                    more.setOnClickListener(v -> { U.tap(v); shown[0] += 3; run(); });
                     fl.addView(more);
                 }
             }
@@ -2380,6 +2380,7 @@ public class M extends Activity {
             };
             paint.run();
             h.setOnClickListener(v -> {
+                U.tap(v);
                 if (!openSecs.remove(ttl)) openSecs.add(ttl);
                 paint.run();
             });
@@ -2425,6 +2426,7 @@ public class M extends Activity {
         View.OnClickListener pick = v -> {
             boolean wantAdi = (v == bAdi);
             if (wantAdi == adi(this)) return;
+            U.tap(v);
             sp(this).edit().putBoolean("adi", wantAdi).remove("m").remove("d").putString("e", "").putString("w", "").apply();
             loc(this);
             paint.run();
@@ -2774,6 +2776,7 @@ public class M extends Activity {
         reset.setBackground(U.ripple(this, 0, 0, 10));
         reset.setOnClickListener(v -> {
             if (!b.isEnabled()) return;
+            U.tap(v);
             SharedPreferences.Editor ed = sp(this).edit();
             for (int i = 0; i < 5; i++) {
                 int def = iqDef(this, i);
@@ -2792,7 +2795,7 @@ public class M extends Activity {
         r.setGravity(Gravity.CENTER_VERTICAL);
         r.setPadding(U.dp(this, 16), U.dp(this, 13), U.dp(this, 16), U.dp(this, 13));
         r.setBackground(U.ripple(this, 0, 0, 12));
-        r.setOnClickListener(onClick);
+        r.setOnClickListener(v -> { U.tap(v); onClick.onClick(v); });
 
         LinearLayout tx = new LinearLayout(this);
         tx.setOrientation(LinearLayout.VERTICAL);
