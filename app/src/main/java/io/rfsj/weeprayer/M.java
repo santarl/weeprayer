@@ -98,8 +98,8 @@ public class M extends Activity {
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("EEEE, d MMM yyyy", Locale.ENGLISH);
 
     // Main screen views
-    View mainV, confV;
-    boolean inConf;
+    View mainV, confV, menuV;
+    boolean inConf, inMenu;                 // inMenu: the left Menu screen is showing
     ScrollView cfgSv;
     /** Settings sections the person has opened; everything else starts collapsed, also after the screen is rebuilt. */
     final java.util.Set<String> openSecs = new java.util.HashSet<>();
@@ -883,7 +883,8 @@ public class M extends Activity {
 
     final Runnable tick = new Runnable() {
         @Override public void run() {
-            if (!inConf) draw();
+            if (inMenu) { /* Menu is showing: nothing to redraw */ }
+            else if (!inConf) draw();
             else updatePermBadges();
             mainV.postDelayed(this, 1000);
         }
@@ -909,7 +910,7 @@ public class M extends Activity {
      * or back again.
      */
     @Override public boolean dispatchTouchEvent(MotionEvent ev) {
-        if (inConf || mainSv == null || swiping) return super.dispatchTouchEvent(ev);
+        if (inConf || inMenu || mainSv == null || swiping) return super.dispatchTouchEvent(ev);
         int a = ev.getActionMasked();
         if (a == MotionEvent.ACTION_DOWN) {
             dragX = ev.getX();
@@ -949,11 +950,16 @@ public class M extends Activity {
             boolean toward = dx * pvDir < 0;                // the other screen is on the side the finger is pulling from
             boolean far = Math.abs(dx) > mainSv.getWidth() / 3f;
             boolean flick = Math.abs(vx) > 600 && vx * dx > 0 && Math.abs(dx) > U.dp(this, 30);
-            if (a == MotionEvent.ACTION_UP && toward && (far || flick)) go();
+            boolean menu = pvDir > 0 && dx > 0;             // Menu waits left of the first location
+            if (a == MotionEvent.ACTION_UP && menu && (far || flick)) glide(mainSv.getWidth(), 160, () -> {
+                endPeek();
+                showMenu(true);
+            });
+            else if (a == MotionEvent.ACTION_UP && toward && (far || flick)) go();
             else snapBack();
         } else {
             float w = mainSv.getWidth();
-            place(Math.max(-w, Math.min(w, dx * pvDir < 0 ? dx : dx * 0.25f)));     // nothing on that side: it resists
+            place(Math.max(-w, Math.min(w, dx * pvDir < 0 || pvDir > 0 ? dx : dx * 0.25f)));     // nothing on that side: it resists (Menu is left of the first location)
         }
         return true;
     }
@@ -969,7 +975,59 @@ public class M extends Activity {
 
     @Override public void onBackPressed() {
         if (inConf) showConfig(false);
+        else if (inMenu) showMenu(false);
         else super.onBackPressed();
+    }
+
+    /** The left Menu: a plain screen of entries, built fresh each time so it follows the theme. Back returns Home. */
+    void showMenu(boolean open) {
+        inMenu = open;
+        viewIdx = -1;
+        stopSwipeAnim();
+        if (open) setContentView(menuV = buildMenu());
+        else {
+            setContentView(mainV);
+            after(this);
+            draw();
+        }
+    }
+
+    View buildMenu() {
+        LinearLayout outer = new LinearLayout(this);
+        outer.setOrientation(LinearLayout.VERTICAL);
+        outer.setBackgroundColor(U.BG);
+        LinearLayout topBar = new LinearLayout(this);
+        topBar.setGravity(Gravity.CENTER_VERTICAL);
+        topBar.setBackgroundColor(U.CARD);
+        topBar.setPadding(U.dp(this, 10), U.dp(this, 10), U.dp(this, 16), U.dp(this, 10));
+        ImageView backBtn = new ImageView(this);
+        backBtn.setImageResource(R.drawable.ic_back);
+        backBtn.setColorFilter(U.TXT);
+        backBtn.setPadding(U.dp(this, 10), U.dp(this, 10), U.dp(this, 10), U.dp(this, 10));
+        backBtn.setBackground(U.ripple(this, 0, 0, 12));
+        backBtn.setContentDescription("Back");
+        backBtn.setOnClickListener(v -> { U.tap(v); showMenu(false); });
+        topBar.addView(backBtn, new LinearLayout.LayoutParams(U.dp(this, 44), U.dp(this, 44)));
+        TextView title = U.txt(this, "Menu", 19f, U.TXT, true);
+        title.setPadding(U.dp(this, 8), 0, 0, 0);
+        topBar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        outer.addView(topBar);
+        View div = new View(this);
+        div.setBackgroundColor(U.STROKE);
+        outer.addView(div, new LinearLayout.LayoutParams(-1, Math.max(1, U.dp(this, 1))));
+        LinearLayout f = new LinearLayout(this);
+        f.setOrientation(LinearLayout.VERTICAL);
+        f.setPadding(U.dp(this, 16), U.dp(this, 12), U.dp(this, 16), U.dp(this, 32));
+        LinearLayout card = U.card(this);
+        TextView settings = U.txt(this, "Settings", 16f, U.TXT, false);
+        settings.setPadding(U.dp(this, 16), U.dp(this, 16), U.dp(this, 16), U.dp(this, 16));
+        settings.setBackground(U.ripple(this, 0, 0, 12));
+        settings.setOnClickListener(v -> { U.tap(v); inMenu = false; showConfig(true); });
+        card.addView(settings);
+        f.addView(card);
+        outer.addView(f);
+        applyInsets(outer);
+        return outer;
     }
 
     void showConfig(boolean open) {
