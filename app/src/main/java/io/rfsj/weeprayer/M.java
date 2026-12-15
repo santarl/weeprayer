@@ -98,8 +98,8 @@ public class M extends Activity {
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("EEEE, d MMM yyyy", Locale.ENGLISH);
 
     // Main screen views
-    View mainV, confV, menuV;
-    boolean inConf, inMenu;                 // inMenu: the left Menu screen is showing
+    View mainV, confV, menuV, remV;
+    boolean inConf, inMenu, inRem;          // inMenu: the left Menu screen is showing; inRem: the Reminders screen
     ScrollView cfgSv;
     /** Settings sections the person has opened; everything else starts collapsed, also after the screen is rebuilt. */
     final java.util.Set<String> openSecs = new java.util.HashSet<>();
@@ -884,7 +884,7 @@ public class M extends Activity {
 
     final Runnable tick = new Runnable() {
         @Override public void run() {
-            if (inMenu) { /* Menu is showing: nothing to redraw */ }
+            if (inMenu || inRem) { /* Menu or Reminders is showing: nothing to redraw */ }
             else if (!inConf) draw();
             else updatePermBadges();
             mainV.postDelayed(this, 1000);
@@ -911,7 +911,7 @@ public class M extends Activity {
      * or back again.
      */
     @Override public boolean dispatchTouchEvent(MotionEvent ev) {
-        if (inConf || cur() == null || swiping) return super.dispatchTouchEvent(ev);
+        if (inConf || inRem || cur() == null || swiping) return super.dispatchTouchEvent(ev);
         int a = ev.getActionMasked();
         if (a == MotionEvent.ACTION_DOWN) {
             dragX = ev.getX();
@@ -977,6 +977,7 @@ public class M extends Activity {
 
     @Override public void onBackPressed() {
         if (inConf) showConfig(false);
+        else if (inRem) showMenu(true);
         else if (inMenu) showMenu(false);
         else super.onBackPressed();
     }
@@ -1026,8 +1027,66 @@ public class M extends Activity {
         settings.setBackground(U.ripple(this, 0, 0, 12));
         settings.setOnClickListener(v -> { U.tap(v); inMenu = false; showConfig(true); });
         card.addView(settings);
+        card.addView(U.divider(this));
+        TextView rem = U.txt(this, "Reminders", 16f, U.TXT, false);
+        rem.setPadding(U.dp(this, 16), U.dp(this, 16), U.dp(this, 16), U.dp(this, 16));
+        rem.setBackground(U.ripple(this, 0, 0, 12));
+        rem.setOnClickListener(v -> { U.tap(v); inMenu = false; showRem(true); });
+        card.addView(rem);
         f.addView(card);
         outer.addView(f);
+        applyInsets(outer);
+        return outer;
+    }
+
+    /** The Reminders screen (static for now): one row per prayer with an add button. Back returns to the Menu. */
+    void showRem(boolean open) {
+        stopSwipeAnim();
+        inRem = open;
+        viewIdx = -1;
+        if (open) setContentView(remV = buildRem());
+    }
+
+    View buildRem() {
+        LinearLayout outer = new LinearLayout(this);
+        outer.setOrientation(LinearLayout.VERTICAL);
+        outer.setBackgroundColor(U.BG);
+        LinearLayout topBar = new LinearLayout(this);
+        topBar.setGravity(Gravity.CENTER_VERTICAL);
+        topBar.setBackgroundColor(U.CARD);
+        topBar.setPadding(U.dp(this, 10), U.dp(this, 10), U.dp(this, 16), U.dp(this, 10));
+        ImageView backBtn = new ImageView(this);
+        backBtn.setImageResource(R.drawable.ic_back);
+        backBtn.setColorFilter(U.TXT);
+        backBtn.setPadding(U.dp(this, 10), U.dp(this, 10), U.dp(this, 10), U.dp(this, 10));
+        backBtn.setBackground(U.ripple(this, 0, 0, 12));
+        backBtn.setContentDescription("Back");
+        backBtn.setOnClickListener(v -> { U.tap(v); showMenu(true); });
+        topBar.addView(backBtn, new LinearLayout.LayoutParams(U.dp(this, 44), U.dp(this, 44)));
+        TextView title = U.txt(this, "Reminders", 19f, U.TXT, true);
+        title.setPadding(U.dp(this, 8), 0, 0, 0);
+        topBar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        outer.addView(topBar);
+        View div = new View(this);
+        div.setBackgroundColor(U.STROKE);
+        outer.addView(div, new LinearLayout.LayoutParams(-1, Math.max(1, U.dp(this, 1))));
+        LinearLayout f = new LinearLayout(this);
+        f.setOrientation(LinearLayout.VERTICAL);
+        f.setPadding(U.dp(this, 16), U.dp(this, 12), U.dp(this, 16), U.dp(this, 32));
+        LinearLayout card = U.card(this);
+        for (int k = 0; k < 6; k++) {
+            if (k > 0) card.addView(U.divider(this));
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(U.dp(this, 16), U.dp(this, 14), U.dp(this, 16), U.dp(this, 14));
+            row.addView(U.txt(this, k == 5 ? "Last 1/3 of Night" : P.N[k], 16f, U.TXT, false), new LinearLayout.LayoutParams(0, -2, 1));
+            row.addView(U.pill(this, "+", U.CARD, COL[k], U.TXT, 14f));   // add button area, no behaviour yet
+            card.addView(row);
+        }
+        f.addView(card);
+        ScrollView sv = new ScrollView(this);
+        sv.addView(f);
+        outer.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
         applyInsets(outer);
         return outer;
     }

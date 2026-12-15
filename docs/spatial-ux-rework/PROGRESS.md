@@ -6,8 +6,10 @@ Plan: section 7 of `ui_design_proposals.md`. One atomic commit per step on `ux/s
 - Step 1: left Menu screen, swipe right from the first location (Dubai), one entry "Settings" that opens the old Settings.
 - Menu is a real screen left of Home: both directions follow the finger with the other screen parked beside it, and slide on with `glide`.
 
+- Step 2: static Reminders screen: Fajr..Isha and Last 1/3 of Night rows, each with a "+" pill that does nothing yet. Menu has a new "Reminders" entry under Settings.
+
 ## Next
-- Step 2: static Reminders screen (prayer rows + add button area), reachable from a new Menu entry. Add the entry in `buildMenu()` next to the Settings row.
+- Step 3: swipe up from Home into the Reminders screen (only when the list cannot scroll), shared-element tween, toast on friend locations. Reuse `showRem(true)`; it is opened from the Menu today.
 
 ## Gotchas
 - Not compiled or run: the session had no JDK/Android SDK. Build and try the swipe on a device first.
@@ -19,3 +21,7 @@ Plan: section 7 of `ui_design_proposals.md`. One atomic commit per step on `ux/s
 - Menu Settings entry sets `inMenu = false` then `showConfig(true)`; Back from Settings goes Home, not back to the Menu.
 - `onPause` resets `viewIdx` but not `inMenu`, so the Menu survives leaving the app.
 - Step 2 will probably want a shared screen helper for the top bar (back + title); `buildConfig()` and `buildMenu()` each build their own copy for now.
+- Reminders screen: `showRem(boolean)` and `buildRem()` sit just above `showConfig`. State `inRem`; it is checked in `tick`, `dispatchTouchEvent` (early return, so no swipe on it yet) and `onBackPressed` (Back goes to the Menu via `showMenu(true)`). `cur()` does not know `inRem`; fine while it has no swipe, but step 3 must add it if the screen is dragged.
+- `showRem(false)` only clears `inRem`; nothing calls it. Whoever leaves the screen (e.g. step 3's swipe down Home) must set the content view back to `mainV` like `showMenu(false)` does.
+- Rows use `COL[k]` for the "+" outline; `buildRem()` copies the top bar of `buildMenu()` (third copy with `buildConfig`). Factor out a helper when a fourth screen needs it.
+- Not compiled either: still no JDK/Android SDK in the session.
