@@ -1,6 +1,6 @@
 # UI Design: Reorganizing Settings and Reminders
 
-Status: draft. Leaning towards Proposal 3, refined (see section 4).
+Status: final. Proposal 3, refined (see sections 4, 5 and 7).
 
 ## 1. Problem
 
@@ -132,14 +132,15 @@ Reminder types:
 | Notification | Fires at the offset. Optional live countdown via the notification chronometer. | Notifications permission |
 | Alarm | Rings at the offset, full-screen alarm page with snooze/stop. | Exact alarms, full-screen alarm |
 | Overlay countdown | Floating countdown drawn over other apps for the given duration. | Display over other apps |
+| Clock app timer (optional) | Starts a timer in the phone's Clock app. Shown only when enabled in Settings. | A Clock app |
 
-This merges today's Countdown Timer, Pre-Azaan Countdown and Overlay groups into one concept, and the in-notification countdown becomes a toggle, not a separate reminder.
+If "Clock app timer" is enabled in Settings, a fourth type appears in the dialog (see decisions). This merges today's Countdown Timer, Pre-Azaan Countdown and Overlay groups into one concept, and the in-notification countdown becomes a toggle, not a separate reminder.
 
 Details:
 - **Anchors:** each pill is relative to azaan or iqamah, before or after, so iqamah reminders use the same flow.
 - **Quick-add:** optional shortcut chips (e.g. "5 min before") to skip the three-step flow for common cases.
 - **Delete/edit:** tap a pill to edit or delete inside the dialog, with an "x" on the pill.
-- **Limits:** wrap the row rather than scroll it, and cap at about 6 to 8 per prayer. Block duplicate type and time on the same prayer.
+- **Limits:** no cap on notification or alarm pills for now. At most 1 countdown pill per prayer (overlay or Clock-app timer), and only one timer of any kind active at a time. Wrap the row rather than scroll it. Block duplicate type and time on the same prayer.
 - **Live countdown caveat:** the label should say "Live countdown" or "Persistent", not "non-dismissable". On Android 14 and later, users can swipe away most ongoing notifications. Remove it automatically at azaan.
 - **Missing permissions:** if Overlay is chosen without "Display over other apps", the dialog explains and links to the setting.
 
@@ -178,22 +179,42 @@ Settings would shrink to Appearance, Display and Reliability, so the ⚙️ on H
 
 The app has no library dependencies and builds its views in code, and the swipe preview already uses framework animation APIs. The pill UI can reuse the `Flow` and `pill` builders and the circular picker. The shared-element transition needs no library. Replacing the repeated per-prayer rows with one loop should shrink the code, not grow it.
 
-## 5. Open questions
+## 5. Decisions
 
-1. **Gear on Home:** keep as a Settings shortcut, or remove?
-2. **Friend locations:** friend previews leave settings unchanged. Should swipe up on a friend screen be disabled or read-only?
-3. **Global reminder settings:** bottom of the expanded table (above) or a separate sub-screen?
-4. **Gesture conflicts:** verify swipe up against list scrolling on small screens and with the widget.
-5. **Bell long-press overlay:** keep it as a shortcut to the same per-prayer controls, or retire it?
-6. **Clock-app timer option:** keep "Timer type: Clock app" as a global toggle, or drop it?
-7. **Pill limits:** cap per prayer, and how to treat two reminders at the same minute.
-8. **Menu duplicates:** once Widget, Backup and Tools are only in the Menu, drop them from Settings.
-9. **Migration:** confirm that every existing setting maps to a pill without behavior changes.
+| Question | Decision |
+|---|---|
+| Gear on Home | Keep for now as a Settings shortcut. |
+| Swipe up on a friend location | Catch it with a toast: reminders are only supported for the current location for now. |
+| Entry points to the expanded table | Swipe up from Home (only when the list cannot scroll), plus a Reminders entry in the left Menu as the fallback. |
+| Global reminder settings | A separate screen, reached from the left Menu. |
+| Bell icon | Stays. Tapping it is a quick toggle that disables all reminders for that prayer until it is tapped again (no automatic re-enable). Long-press scrolls to that prayer in the expanded list and highlights its row. |
+| Clock-app timer | Stays a toggle in Settings. It no longer switches every timer to the Clock app. When enabled, it adds a "Clock app timer" option to the add-reminder dialog, and it counts as the prayer's one countdown. |
+| Pill limits | No cap on notification and alarm pills for now. 1 countdown at most per prayer. Only one timer of any kind active at a time. |
+| Overlapping timers | The running timer continues. The new timer is skipped, and a notification says it conflicted with the running one and was skipped. |
+| Unlimited pills | Test the scheduler and pill row with large counts later, and revisit a cap if needed. |
+| Muted prayer display | A crossed-bell glyph on both Home and the expanded table. Pills on a muted prayer look dimmed. |
+| Polish | Low priority. First goal is the scaffold: working Menu and the expanded table screen. |
+| Menu duplicates | Drop Widget, Backup and Tools from Settings later. |
+| Migration | Verify after implementation. |
 
-## 6. Next steps
+## 6. Deferred (low priority)
 
-- Confirm answers to the open questions.
-- Wireframe the expanded table, the add-reminder dialog and the Global section.
-- Define the reminder data model and the migration.
-- Prototype the shared-element transition and the vertical swipe.
-- Draft the Settings and Menu screens that remain.
+- Conflict notification wording, and whether to also warn at save time in the dialog.
+- Testing the scheduler and pill row with large pill counts, and revisiting a cap.
+- Migration check (see step 10; it must land before the old settings are removed).
+
+## 7. Implementation plan
+
+Atomic commits, in this order. The old Settings sections keep working until the final steps.
+
+1. **Left Menu screen** (swipe from Home) with an entry linking to the current Settings screen.
+2. **Reminders screen:** a static screen with the prayer rows and the add button area, reachable from a Menu entry (the fallback entry point). No behavior yet.
+3. **Swipe up from Home** into the Reminders screen: only when the list cannot scroll, with the shared-element tween, and the toast on friend locations.
+4. **Reminder data model and storage:** a list of reminders per prayer. No scheduling yet.
+5. **Pill row component** (wrapping row, `Flow` and `pill`) rendering the stored list, with the crossed/dimmed muted style.
+6. **Add/edit dialog:** type picker, circular picker, Live countdown toggle, delete. Tap a pill to edit, hold it to toggle.
+7. **Home bell:** crossed-bell glyph, tap toggles all reminders for that prayer, long-press scrolls to and highlights that prayer in the Reminders screen. This replaces the old long-press overlay.
+8. **Global reminder settings screen** and its Menu entry (snooze, alarm sound, overlay position, count-up, Auto DND, Clock-app timer toggle).
+9. **Scheduling from pills,** one commit per type: Notification (plus Live countdown), Alarm, Overlay countdown, Clock-app timer, and the one-timer-at-a-time rule. Keep this behind a flag or hidden entry until step 10, so old settings and pills never schedule duplicates.
+10. **Migration** of existing settings into pills.
+11. **Remove the old Settings sections,** one section per commit. Then drop the Widget, Backup and Tools duplicates from Settings.
