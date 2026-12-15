@@ -90,21 +90,21 @@ Reminders is reached by swiping up from Home.
 
 ## 4. Direction: Proposal 3, refined
 
-Instead of a separate Reminders screen with four coarse entries, swiping up from Home expands the prayer table into its own screen, and reminders live inside it.
+Instead of a separate Reminders screen with four coarse entries, swiping up from Home expands the prayer table into its own screen, and reminders live inside it as pills.
 
-### Expanded table
+### Expanded table: reminders as pills
 
-Each prayer becomes a richer row. Per-prayer controls that are currently repeated rows in Settings become columns or an inline expansion:
+Each prayer is a row (Fajr, Dhuhr, Asr, Maghrib, Isha, plus Last 1/3 of night) with a wrapping row of reminder pills and a **+** button. This replaces the repeated per-prayer rows (extras, iqamah minutes, before/at azaan, before/at iqamah) with one mechanism.
 
 ```
 ┌─────────────────────────────────────┐
 │ REMINDERS                           │
 │                                     │
-│ Dhuhr                     12:17     │
-│   Alert at azaan  [Off|Notif|Alarm] │
-│   Minutes before  5    extra +0     │
-│   Iqamah after    10                │
-│   Bell            🔔                │
+│ Dhuhr                     12:17  🔔 │
+│  (Notification 5 min before, live)  │
+│  (Alarm at azaan) (Overlay 10 min   │
+│  before)  (Notification 10 min      │
+│  after iqamah)  [ + ]               │
 │ ──────────────────────────────────  │
 │ Asr ...                             │
 │ Maghrib ...                         │
@@ -113,19 +113,46 @@ Each prayer becomes a richer row. Per-prayer controls that are currently repeate
 │ ──────────────────────────────────  │
 │ GLOBAL                              │
 │ • Alarm sound   • Snooze            │
-│ • Countdown & overlay               │
+│ • Overlay position, count-up        │
 │ • Auto Do Not Disturb               │
 └─────────────────────────────────────┘
 ```
 
-This replaces the five "X extra" rows and five "X iqamah" rows with one table.
+### Add-reminder flow
+
+1. Tap **+** to open a dialog and choose a type: **Notification**, **Alarm** or **Overlay countdown**.
+2. Pick the time with the existing circular picker: minutes of offset for Notification and Alarm, duration for Overlay countdown.
+3. Notification only: toggle **Live countdown** (persistent until azaan). It is shown only for "before" reminders, since there is nothing to count down to otherwise.
+4. Confirm. A pill is added, e.g. "Overlay 10 min before" or "Notification 5 min before, live".
+
+Reminder types:
+
+| Type | Behavior | Needs |
+|---|---|---|
+| Notification | Fires at the offset. Optional live countdown via the notification chronometer. | Notifications permission |
+| Alarm | Rings at the offset, full-screen alarm page with snooze/stop. | Exact alarms, full-screen alarm |
+| Overlay countdown | Floating countdown drawn over other apps for the given duration. | Display over other apps |
+
+This merges today's Countdown Timer, Pre-Azaan Countdown and Overlay groups into one concept, and the in-notification countdown becomes a toggle, not a separate reminder.
+
+Details:
+- **Anchors:** each pill is relative to azaan or iqamah, before or after, so iqamah reminders use the same flow.
+- **Quick-add:** optional shortcut chips (e.g. "5 min before") to skip the three-step flow for common cases.
+- **Delete/edit:** tap a pill to edit or delete inside the dialog, with an "x" on the pill.
+- **Limits:** wrap the row rather than scroll it, and cap at about 6 to 8 per prayer. Block duplicate type and time on the same prayer.
+- **Live countdown caveat:** the label should say "Live countdown" or "Persistent", not "non-dismissable". On Android 14 and later, users can swipe away most ongoing notifications. Remove it automatically at azaan.
+- **Missing permissions:** if Overlay is chosen without "Display over other apps", the dialog explains and links to the setting.
+
+### Data model and migration
+
+Today each prayer has a few fixed fields. The new model is a list per prayer of (type, anchor, direction, minutes, live flag). On first run after the update, existing settings convert into pills automatically (reminder sound mode, minutes before, per-prayer extra, iqamah reminders, countdown notification, overlay lead time), so nobody loses their setup. The scheduler must handle a list of arbitrary length per prayer.
 
 ### Shared-element transition
 
 The Dhuhr text on Home tweens into the Dhuhr header on the expanded screen, so the screen reads as the same table growing rather than a new page. The same applies to every row.
 
 - Rows that exist on both screens (prayer name, time, bell) animate in place.
-- New content (per-prayer controls, global section) fades in below.
+- New content (pills, add button, global section) fades in below.
 - Reverse on swipe down.
 - The motion makes the gesture self-explanatory. Add a small handle or chevron under the table as a static affordance too.
 
@@ -133,10 +160,10 @@ The Dhuhr text on Home tweens into the Dhuhr header on the expanded screen, so t
 
 | Current section | New home |
 |---|---|
-| Reminder Sound, per-prayer extras | Expanded table (per prayer), alarm sound under Global |
-| Minutes before Azaan | Expanded table |
-| Iqamah (after azaan) | Expanded table (per prayer), countdown notification under Global |
-| Countdown Timer, Pre-Azaan Countdown + Overlay | Global: merge into one "Countdown & overlay" group |
+| Reminder Sound, per-prayer extras, Minutes before Azaan | Pills on each prayer (Notification/Alarm), alarm sound under Global |
+| Iqamah (after azaan) | Pills anchored to iqamah; per-prayer iqamah minutes stay as the anchor setting |
+| Countdown Timer (in-notification) | "Live countdown" toggle on Notification pills |
+| Pre-Azaan Countdown + Overlay | Overlay countdown pills; position/size editor and count-up stay Global |
 | Alarm Screen (snooze, auto-snooze) | Global |
 | Auto Do Not Disturb | Global |
 | Location & Profile | Menu: Locations |
@@ -147,6 +174,10 @@ The Dhuhr text on Home tweens into the Dhuhr header on the expanded screen, so t
 
 Settings would shrink to Appearance, Display and Reliability, so the ⚙️ on Home can stay as a shortcut or move into the Menu.
 
+### Size
+
+The app has no library dependencies and builds its views in code, and the swipe preview already uses framework animation APIs. The pill UI can reuse the `Flow` and `pill` builders and the circular picker. The shared-element transition needs no library. Replacing the repeated per-prayer rows with one loop should shrink the code, not grow it.
+
 ## 5. Open questions
 
 1. **Gear on Home:** keep as a Settings shortcut, or remove?
@@ -154,12 +185,15 @@ Settings would shrink to Appearance, Display and Reliability, so the ⚙️ on H
 3. **Global reminder settings:** bottom of the expanded table (above) or a separate sub-screen?
 4. **Gesture conflicts:** verify swipe up against list scrolling on small screens and with the widget.
 5. **Bell long-press overlay:** keep it as a shortcut to the same per-prayer controls, or retire it?
-6. **Table density:** does one expandable row per prayer stay readable with five prayers plus Last 1/3?
-7. **Menu duplicates:** once Widget, Backup and Tools are only in the Menu, drop them from Settings (this was the main flaw in Proposal 1).
+6. **Clock-app timer option:** keep "Timer type: Clock app" as a global toggle, or drop it?
+7. **Pill limits:** cap per prayer, and how to treat two reminders at the same minute.
+8. **Menu duplicates:** once Widget, Backup and Tools are only in the Menu, drop them from Settings.
+9. **Migration:** confirm that every existing setting maps to a pill without behavior changes.
 
 ## 6. Next steps
 
 - Confirm answers to the open questions.
-- Wireframe the expanded table and the Global section.
-- Prototype the shared-element transition to check it feels smooth.
+- Wireframe the expanded table, the add-reminder dialog and the Global section.
+- Define the reminder data model and the migration.
+- Prototype the shared-element transition and the vertical swipe.
 - Draft the Settings and Menu screens that remain.
