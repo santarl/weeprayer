@@ -910,7 +910,25 @@ public class M extends Activity {
      * or back again.
      */
     @Override public boolean dispatchTouchEvent(MotionEvent ev) {
-        if (inConf || inMenu || mainSv == null || swiping) return super.dispatchTouchEvent(ev);
+        if (inMenu) {                                   // swipe left on the Menu: back Home
+            int m = ev.getActionMasked();
+            if (m == MotionEvent.ACTION_DOWN) {
+                dragX = ev.getX();
+                dragY = ev.getY();
+            } else if (m == MotionEvent.ACTION_UP) {
+                float mx = ev.getX() - dragX, my = ev.getY() - dragY;
+                if (mx < -Math.max(U.dp(this, 80), getResources().getDisplayMetrics().widthPixels / 4) && -mx > 2 * Math.abs(my)) {
+                    MotionEvent c = MotionEvent.obtain(ev);     // the row under the finger gets no tap
+                    c.setAction(MotionEvent.ACTION_CANCEL);
+                    super.dispatchTouchEvent(c);
+                    c.recycle();
+                    showMenu(false);
+                    return true;
+                }
+            }
+            return super.dispatchTouchEvent(ev);
+        }
+        if (inConf || mainSv == null || swiping) return super.dispatchTouchEvent(ev);
         int a = ev.getActionMasked();
         if (a == MotionEvent.ACTION_DOWN) {
             dragX = ev.getX();
