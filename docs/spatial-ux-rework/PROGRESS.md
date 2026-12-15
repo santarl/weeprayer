@@ -9,6 +9,8 @@ Plan: section 7 of `ui_design_proposals.md`. One atomic commit per step on `ux/s
 - Step 2: static Reminders screen: Fajr..Isha and Last 1/3 of Night rows, each with a "+" pill that does nothing yet. Menu has a new "Reminders" entry under Settings.
 - Step 3: swipe up on Home opens Reminders (`upToRem`), only when Home cannot scroll either way. On a friend's location it toasts instead ("Reminders are only supported for the current location for now", once per touch). Back from there goes Home (`remHome`, `backRem`).
 
+- Step 3b: the swipe up now follows the finger and the rows tween. Reminders is drawn into a bitmap parked under Home; Home fades and slides up, Reminders fades in, and each prayer's name, time and bell fly from Home to their place on Reminders. Release past 35% of the height or a fast flick opens, else it eases back.
+
 ## Next
 - Step 4: reminder data model and storage (a list per prayer), no scheduling.
 
@@ -26,7 +28,9 @@ Plan: section 7 of `ui_design_proposals.md`. One atomic commit per step on `ux/s
 - `showRem(false)` only clears `inRem`; nothing calls it. Whoever leaves the screen (e.g. step 3's swipe down Home) must set the content view back to `mainV` like `showMenu(false)` does.
 - Rows use `COL[k]` for the "+" outline; `buildRem()` copies the top bar of `buildMenu()` (third copy with `buildConfig`). Factor out a helper when a fourth screen needs it.
 - Not compiled either: still no JDK/Android SDK in the session.
-- Step 3 gesture: the branch is in `dispatchTouchEvent` just before the final `else` of the `!dragging` block; `upToRem` sits above `buildRem`. It fires as soon as the upward move is clear, it does not follow the finger. The "tween" is only Home sliding up and fading while Reminders fades in from below (150 ms each, `animate()`); the real shared-element tween of rows (name, time, bell) is not done and needs the row views of Home and Reminders to line up.
+- Step 3 gesture: the `upDrag` handling is right after `vt.addMovement` in `dispatchTouchEvent`; the start branch is just before the final `else` of the `!dragging` block. `upToRem` (start), `applyUp(p)`, `finishUp`, `endUp`, `dup`, `at` sit above `buildRem`. `stopSwipeAnim` cancels `upAnim` and calls `endUp`.
+- Shared elements: `remEl[k*3 + 0..2]` are Reminders' name, time, bell of row k (k = 5 is Last 1/3, whose Home views are `l3Name`, `l3Time`, `l3Bell`). `buildRem` makes them with `dup(homeView)`, same text, style and exact size as Home's, in a header with Home's bar and padding. Only views visible on Home fly; others just fade in with the bitmap. Reminders now shows the time and a (dead) bell per row: Home's current state is copied when it is built.
+- Assumes nothing scrolls (`at` ignores scroll) and that `mainSv`'s parent has the same origin as the window content, as `peekMenu` does.
 - No swipe down from Reminders yet (the plan's "reverse"): `dispatchTouchEvent` returns early on `inRem`. `showRem(false)` still does nothing; leaving is always via `showMenu`.
 - `upToRem` checks `mainSv.canScrollVertically` both ways: with a short list it never scrolls so the gesture is free; if the list scrolls on a small screen there is no swipe-up entry, only the Menu one.
 - Terminal style: `mainSv` is null so `cur()` is null and the early return keeps this away.
