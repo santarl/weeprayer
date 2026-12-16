@@ -4,8 +4,9 @@
 #   tools/local-shell.sh        type the password, then run tools/local-install.sh as often as you like
 #                               "exit" leaves the shell, drops the password and stops the Gradle daemon
 #
-# Keystore: $KS_PATH, else ~/.config/weeprayer/release.jks. The alias is asked once and saved (it is not a secret)
-# in ~/.config/weeprayer/ks-alias. The password is never written to disk. A script cannot export into the shell
+# The password comes from the keyring when it is there (secret-tool, attribute "app weeprayer"), else it is asked
+# and can be saved there. Keystore: $KS_PATH, else ~/.config/weeprayer/release.jks. The alias is asked once and saved (it is not a secret)
+# in ~/.config/weeprayer/ks-alias. It is never written to disk. A script cannot export into the shell
 # that started it, which is why this starts a new one.
 set -euo pipefail
 
@@ -21,10 +22,19 @@ else
   echo "$ALIAS" > "$DIR/ks-alias"
 fi
 
-read -rsp "keystore password: " PW; echo
-if command -v keytool >/dev/null; then
-  keytool -list -keystore "$KS" -alias "$ALIAS" <<<"$PW" >/dev/null 2>&1 \
-    || die "wrong password, or no key called '$ALIAS' (delete $DIR/ks-alias to change the alias)"
+ok() { ! command -v keytool >/dev/null || keytool -list -keystore "$KS" -alias "$ALIAS" <<<"$1" >/dev/null 2>&1; }
+HAVE_SECRET=0; command -v secret-tool >/dev/null && HAVE_SECRET=1
+PW=
+[ "$HAVE_SECRET" = 1 ] && PW=$(secret-tool lookup app weeprayer 2>/dev/null || true)
+if [ -n "$PW" ] && ok "$PW"; then echo "Password taken from the keyring."
+else
+  [ -n "$PW" ] && echo "The keyring password does not open the keystore; asking instead." >&2
+  read -rsp "keystore password: " PW; echo
+  ok "$PW" || die "wrong password, or no key called '$ALIAS' (delete $DIR/ks-alias to change the alias)"
+  if [ "$HAVE_SECRET" = 1 ]; then
+    read -rp "save it in the keyring? [y/N] " A
+    [[ "$A" =~ ^[Yy] ]] && printf %s "$PW" | secret-tool store --label="weeprayer keystore" app weeprayer
+  fi
 fi
 
 export KS_PATH="$KS" KS_ALIAS="$ALIAS" KS_PASS="$PW"
