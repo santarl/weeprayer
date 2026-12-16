@@ -1839,9 +1839,9 @@ public class M extends Activity {
 
     /** Clears all of prayer k's reminders, after asking. */
     TextView trash(int k) {
-        TextView t = U.pill(this, "", U.CARD, col(k), U.TXT, 12.5f);
+        TextView t = U.pill(this, "", col(k), col(k), U.CARD, 12.5f);
         android.graphics.drawable.Drawable d = getDrawable(R.drawable.ic_trash).mutate();
-        d.setTint(U.TXT);
+        d.setTint(U.CARD);
         d.setBounds(0, 0, U.dp(this, 16), U.dp(this, 16));
         t.setCompoundDrawablesRelative(d, null, null, null);
         t.setContentDescription("Clear all reminders");
