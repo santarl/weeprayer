@@ -1775,7 +1775,112 @@ public class M extends Activity {
         int old = openK;
         openK = k;
         if (old >= 0 && old != k) fillPills(flowOf(old), old);
-        if (k >= 0) fillPills(flowOf(k), k);
+        if (k >= 0) {
+            U.Flow fl = flowOf(k);
+            int[][] r = old != k && expP == 1f && k != homeK ? glyphRects(fl, k) : null;   // where the glyphs are now, to unfold from
+            fillPills(fl, k);
+            if (r != null) unfold(fl, k, r);
+        }
+    }
+
+    ValueAnimator unfoldAnim;
+    int fillGen;                            // bumped by every fillPills, so an unfold waiting for its layout can tell it is stale
+
+    /** Left, top, width and height of each type's glyph in prayer k's closed pill area (null if they are not laid out). */
+    int[][] glyphRects(U.Flow fl, int k) {
+        boolean[] has = new boolean[4];
+        for (Q q : Q.get(this, k)) has[q.type] = true;
+        int[][] r = new int[4][];
+        int c = 0;
+        for (int t = 0; t < 4; t++) {
+            if (!has[t]) continue;
+            if (c >= fl.getChildCount()) return null;
+            View v = fl.getChildAt(c++);
+            if (v.getWidth() == 0) return null;
+            r[t] = new int[]{v.getLeft(), v.getTop(), v.getWidth(), v.getHeight()};
+        }
+        return c == 0 ? null : r;
+    }
+
+    /**
+     * Opening a prayer in the table: each type's glyph is copied once per reminder of that type, and the copies spread out and grow into the full size pills (the glyph itself
+     * fades as its pill fades in). The other buttons fade in. Runs once the new layout is known, just before it is first drawn.
+     */
+    void unfold(U.Flow fl, int k, int[][] r) {
+        final List<Q> all = Q.get(this, k);
+        final int gen = fillGen;
+        fl.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+            @Override public boolean onPreDraw() {
+                fl.getViewTreeObserver().removeOnPreDrawListener(this);
+                final int n = all.size();
+                if (gen != fillGen || n == 0 || fl.getChildCount() < n) return true;
+                final android.widget.FrameLayout box = pBox[k];
+                final View[] pv = new View[n], gh = new View[n];
+                final float[] fin = new float[n], gfin = new float[n];
+                final int[] j = new int[n], tp = new int[n], cnt = new int[4], off = new int[4];
+                for (int i = 0; i < n; i++) {
+                    tp[i] = all.get(i).type;
+                    j[i] = cnt[tp[i]]++;
+                    if (all.get(i).off) off[tp[i]]++;
+                }
+                for (int pass = 1; pass >= 0; pass--) {         // the copies first, the glyph with the count on top of them
+                    for (int i = 0; i < n; i++) {
+                        if ((j[i] > 0 ? 1 : 0) != pass) continue;
+                        int t = tp[i];
+                        pv[i] = fl.getChildAt(i);
+                        if (pv[i].getWidth() == 0 || pv[i].getHeight() == 0) return true;
+                        fin[i] = pv[i].getAlpha();
+                        pv[i].setPivotX(0);
+                        pv[i].setPivotY(0);
+                        gh[i] = pass == 0 ? glyph(k, t, cnt[t], off[t] == cnt[t]) : glyph(k, t, 1, all.get(i).off);
+                        gfin[i] = gh[i].getAlpha();
+                        box.addView(gh[i], new android.widget.FrameLayout.LayoutParams(r[t][2], r[t][3]));
+                    }
+                }
+                final Runnable clean = () -> {
+                    for (int i = 0; i < n; i++) {
+                        pv[i].setTranslationX(0);
+                        pv[i].setTranslationY(0);
+                        pv[i].setScaleX(1);
+                        pv[i].setScaleY(1);
+                        pv[i].setAlpha(fin[i]);
+                        box.removeView(gh[i]);
+                    }
+                    for (int c = n; c < fl.getChildCount(); c++) fl.getChildAt(c).setAlpha(1f);
+                };
+                final ValueAnimator an = ValueAnimator.ofFloat(0f, 1f);
+                an.setDuration(300);
+                an.setInterpolator(new DecelerateInterpolator());
+                an.addUpdateListener(a -> {
+                    float f = (float) a.getAnimatedValue();
+                    for (int i = 0; i < n; i++) {
+                        int[] g = r[tp[i]];
+                        float s = Math.max(0f, Math.min(1f, f * 1.4f - 0.1f * Math.min(j[i], 6)));
+                        View v = pv[i];
+                        float sx = g[2] / (float) v.getWidth(), sy = g[3] / (float) v.getHeight();
+                        v.setTranslationX((g[0] - v.getLeft()) * (1 - s));
+                        v.setTranslationY((g[1] - v.getTop()) * (1 - s));
+                        v.setScaleX(sx + (1 - sx) * s);
+                        v.setScaleY(sy + (1 - sy) * s);
+                        v.setAlpha(fin[i] * Math.max(0f, Math.min(1f, (s - 0.4f) / 0.6f)));
+                        gh[i].setTranslationX(fl.getLeft() + g[0] + (v.getLeft() - g[0]) * s);
+                        gh[i].setTranslationY(fl.getTop() + g[1] + (v.getTop() - g[1]) * s);
+                        gh[i].setAlpha(gfin[i] * Math.max(0f, 1f - s * 2.2f));
+                    }
+                    for (int c = n; c < fl.getChildCount(); c++) fl.getChildAt(c).setAlpha(Math.max(0f, Math.min(1f, (f - 0.5f) * 2f)));
+                });
+                an.addListener(new AnimatorListenerAdapter() {
+                    @Override public void onAnimationEnd(Animator a) {
+                        if (unfoldAnim == an) unfoldAnim = null;
+                        clean.run();
+                    }
+                });
+                unfoldAnim = an;
+                an.start();
+                an.setCurrentFraction(0f);
+                return true;
+            }
+        });
     }
 
     /** True if the touch is on the open prayer's row or its pills. */
@@ -1793,6 +1898,8 @@ public class M extends Activity {
      * switch just that one off or on. Dimmed while the pill is off.
      */
     void fillPills(U.Flow fl, int k) {
+        fillGen++;
+        if (unfoldAnim != null) unfoldAnim.end();
         fl.removeAllViews();
         paintRow(k);
         boolean open = openK == k;
