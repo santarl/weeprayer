@@ -925,6 +925,10 @@ public class M extends Activity {
             downY = ev.getRawY();
         }
         boolean r = drag(ev);
+        if ((a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) && copyK >= 0 && mainV != null) {
+            final int was = copyK;                          // posted, so a tap on a source pill runs first
+            mainV.post(() -> { if (copyK == was) endCopy(); });
+        }
         if (a == MotionEvent.ACTION_UP && outsideDown) {
             int slop = ViewConfiguration.get(this).getScaledTouchSlop();
             if (Math.abs(ev.getRawX() - downX) < slop && Math.abs(ev.getRawY() - downY) < slop) setOpen(-1);
@@ -1822,6 +1826,42 @@ public class M extends Activity {
         TextView add = U.pill(this, "+", col(k), col(k), U.CARD, 14f);       // filled, to stand apart from the glyphs
         add.setOnClickListener(v -> { U.tap(v); remDlg(k, -1); });
         fl.addView(add);
+        if (all.isEmpty()) addCopy(fl, k);
+    }
+
+    /** The prayer choosing what to copy, or -1. Any other action ends the choice. */
+    int copyK = -1;
+
+    /** For a prayer without reminders: "Copy from", which turns into one pill per prayer that has some. */
+    void addCopy(U.Flow fl, int k) {
+        List<Integer> from = new java.util.ArrayList<>();
+        for (int j = 0; j < 6; j++) if (j != k && !Q.get(this, j).isEmpty()) from.add(j);
+        if (from.isEmpty()) return;
+        if (copyK != k) {
+            TextView c = U.pill(this, "Copy from", U.CARD, col(k), U.TXT, 12.5f);
+            c.setOnClickListener(v -> { U.tap(v); copyK = k; fillPills(fl, k); });
+            fl.addView(c);
+            return;
+        }
+        for (int j : from) {
+            TextView c = U.pill(this, j == 5 ? "Last 1/3" : P.N[j], U.CARD, col(j), col(j), 12.5f);
+            c.setContentDescription("Copy reminders from " + (j == 5 ? "Last 1/3 of night" : P.N[j]));
+            c.setOnClickListener(v -> {
+                U.tap(v);
+                List<Q> l = Q.get(this, k);
+                l.addAll(Q.get(this, j));                   // only adds; offered only while k has none
+                Q.put(this, k, l);
+                copyK = -1;
+                fillPills(fl, k);
+            });
+            fl.addView(c);
+        }
+    }
+
+    void endCopy() {
+        int k = copyK;
+        copyK = -1;
+        if (k >= 0 && mainSv != null) fillPills(flowOf(k), k);
     }
 
     /** One reminder type as a small pill: its icon, and the count when there is more than one. */
@@ -2095,6 +2135,7 @@ public class M extends Activity {
             mainSv.post(() -> { if (expP == 1f) mainSv.scrollTo(0, Math.round(expPivot)); });   // after the table has been laid out at full size
             return;
         }
+        endCopy();
         if (openK >= 0) setOpen(-1);
         for (U.Grow g : pBox) g.setVisibility(View.GONE);
         exFill.setVisibility(View.GONE);
