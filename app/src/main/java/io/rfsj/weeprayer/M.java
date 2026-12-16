@@ -1807,7 +1807,7 @@ public class M extends Activity {
             if (!open) break;
             final int at = i;
             Q q = all.get(i);
-            TextView t = U.pill(this, q.label(), U.CARD, col(k), U.TXT, 12.5f);
+            TextView t = U.pill(this, q.label(k), U.CARD, col(k), U.TXT, 12.5f);
             t.setAlpha(q.off ? 0.45f : 1f);
             t.setOnClickListener(v -> { U.tap(v); remDlg(k, at); });
             t.setOnLongClickListener(v -> {
@@ -2019,6 +2019,7 @@ public class M extends Activity {
         final Q old = idx >= 0 && idx < all.size() ? all.get(idx) : null;
         final int[] f = {old != null ? old.type : Q.NOTIF, old != null ? old.anchor : Q.AZAAN, old != null ? old.dir : Q.BEFORE, old != null ? old.min : 5};
         final boolean[] live = {old != null && old.live};
+        if (k == 5) f[1] = Q.AZAAN;
         LinearLayout b = new LinearLayout(this);
         b.setOrientation(LinearLayout.VERTICAL);
         b.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -2050,7 +2051,7 @@ public class M extends Activity {
         liveRow.addView(sw);
         Runnable[] show = new Runnable[1];
         show[0] = () -> {
-            sum.setText(new Q(f[0], f[1], f[2], f[3], false, false).label());
+            sum.setText(new Q(f[0], f[1], f[2], f[3], false, false).label(k));
             liveRow.setVisibility(f[0] == Q.NOTIF && f[2] == Q.BEFORE && f[3] > 0 ? View.VISIBLE : View.GONE);
             perm.setVisibility(f[0] == Q.OVERLAY && !Settings.canDrawOverlays(this) ? View.VISIBLE : View.GONE);
         };
@@ -2058,7 +2059,7 @@ public class M extends Activity {
         LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-2, -2);
         cl.bottomMargin = U.dp(this, 4);
         when.addView(chips(new String[]{"Before", "After"}, f, 2, show[0]), cl);
-        when.addView(chips(new String[]{"Azaan", "Iqamah"}, f, 1, show[0]), new LinearLayout.LayoutParams(-2, -2));
+        if (k != 5) when.addView(chips(new String[]{"Azaan", "Iqamah"}, f, 1, show[0]), new LinearLayout.LayoutParams(-2, -2));   // the last third has only its start
         LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(-2, -2);
         dl.topMargin = U.dp(this, 4);
         when.addView(new U.Dial(this, f[3], n -> { f[3] = n; show[0].run(); }), dl);

@@ -32,9 +32,17 @@ final class Q {
     Q off(boolean o) { return new Q(type, anchor, dir, min, live, o); }
 
     /** The pill text, e.g. "Notification 5 min before azaan, live" or "Alarm at azaan". */
-    String label() {
-        String a = anchor == IQAMAH ? "iqamah" : "azaan";
-        String t = TYPE[type] + (min == 0 ? " at " : " " + min + " min " + (dir == BEFORE ? "before " : "after ")) + a;
+    String label() { return label(0); }
+
+    /**
+     * The same for prayer k: the last third (5) has only its start, no azaan or iqamah. An Overlay or Clock timer after
+     * the anchor is a window that lasts its minutes: "Overlay for 40 min after iqamah".
+     */
+    String label(int k) {
+        String a = k == 5 ? "start" : anchor == IQAMAH ? "iqamah" : "azaan";
+        boolean window = type == OVERLAY || type == CLOCK;
+        String t = window && dir == AFTER && min > 0 ? TYPE[type] + " for " + min + " min after " + a
+                : TYPE[type] + (min == 0 ? " at " : " " + min + " min " + (dir == BEFORE ? "before " : "after ")) + a;
         return live ? t + ", live" : t;
     }
 
