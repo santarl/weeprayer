@@ -87,8 +87,9 @@ final class O {
         t.setSingleLine(true);
         if (!open) l.setGravity(Gravity.END);
         t.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        r.addView(l);
-        r.addView(t);
+        // wrap_content: a vertical layout defaults to match_parent, which would size these to the Dismiss button
+        r.addView(l, new LinearLayout.LayoutParams(-2, -2));
+        r.addView(t, new LinearLayout.LayoutParams(-2, -2));
         if (open) {
             TextView d = U.pill(c, "Dismiss", U.ACCENT_SOFT, 0, U.ACCENT_TXT, 14f);
             d.setPadding(U.dp(c, 20), U.dp(c, 10), U.dp(c, 20), U.dp(c, 10));
