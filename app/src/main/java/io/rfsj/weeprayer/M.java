@@ -1122,7 +1122,7 @@ public class M extends Activity {
         TextView settings = U.txt(this, "Settings", 16f, U.TXT, false);
         settings.setPadding(U.dp(this, 16), U.dp(this, 16), U.dp(this, 16), U.dp(this, 16));
         settings.setBackground(U.ripple(this, 0, 0, 12));
-        settings.setOnClickListener(v -> { U.tap(v); inMenu = false; showConfig(true); });
+        settings.setOnClickListener(v -> { U.tap(v); inMenu = false; openConf(0); });
         card.addView(settings);
         card.addView(U.divider(this));
         TextView rem = U.txt(this, "Reminders", 16f, U.TXT, false);
@@ -1134,6 +1134,16 @@ public class M extends Activity {
             mainV.post(() -> { if (mainSv != null && viewIdx() == actIdx()) { expBegin(); settleExp(true); } });
         });
         card.addView(rem);
+        String[] mn = {"Widget", "Backup", "Tools"};
+        for (int i = 0; i < 3; i++) {
+            final int sub = i + 1;
+            card.addView(U.divider(this));
+            TextView t = U.txt(this, mn[i], 16f, U.TXT, false);
+            t.setPadding(U.dp(this, 16), U.dp(this, 16), U.dp(this, 16), U.dp(this, 16));
+            t.setBackground(U.ripple(this, 0, 0, 12));
+            t.setOnClickListener(v -> { U.tap(v); inMenu = false; openConf(sub); });
+            card.addView(t);
+        }
         f.addView(card);
         outer.addView(f);
         applyInsets(outer);
@@ -1168,7 +1178,7 @@ public class M extends Activity {
         if (paused(this)) {
             TextView off = U.txt(this, "Paused: no alarms or reminders. Tap to change.", 13f, U.WARN_TXT, true);
             off.setPadding(0, 0, 0, U.dp(this, 10));
-            off.setOnClickListener(v -> showConfig(true));
+            off.setOnClickListener(v -> openConf(3));
             content.addView(off);
         }
 
@@ -1245,7 +1255,7 @@ public class M extends Activity {
         gear.setPadding(U.dp(this, 11), U.dp(this, 11), U.dp(this, 11), U.dp(this, 11));
         gear.setBackground(U.ripple(this, U.CARD, U.STROKE, 14));
         gear.setContentDescription("Settings");
-        gear.setOnClickListener(v -> { U.tap(v); showConfig(true); });
+        gear.setOnClickListener(v -> { U.tap(v); openConf(0); });
         hdr.addView(gear, new LinearLayout.LayoutParams(U.dp(this, 44), U.dp(this, 44)));
         content.addView(hdr);
 
@@ -1502,7 +1512,7 @@ public class M extends Activity {
         cf.setTextColor(U.TXT_MUTED);
         cf.setTextSize(16);
         cf.setPadding(48, 120, 96, 48);
-        cf.setOnClickListener(v -> showConfig(true));
+        cf.setOnClickListener(v -> openConf(0));
         FrameLayout m = new FrameLayout(this);
         m.setBackgroundColor(U.BG);
         m.addView(c, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
@@ -2895,6 +2905,21 @@ public class M extends Activity {
     }
 
     // ---------- settings screen UI ----------
+    int confSub;    // which config screen confV is: 0 Settings, 1 Widget, 2 Backup, 3 Tools
+
+    LinearLayout secBox() {
+        LinearLayout b = new LinearLayout(this);
+        b.setOrientation(LinearLayout.VERTICAL);
+        b.setPadding(U.dp(this, 16), U.dp(this, 4), U.dp(this, 16), U.dp(this, 32));
+        return b;
+    }
+
+    /** Opens Settings (0), Widget (1), Backup (2) or Tools (3). */
+    void openConf(int sub) {
+        if (sub != confSub || confV == null) { confSub = sub; confV = buildConfig(); }
+        showConfig(true);
+    }
+
     View buildConfig() {
         LinearLayout outer = new LinearLayout(this);
         outer.setOrientation(LinearLayout.VERTICAL);
@@ -2915,7 +2940,7 @@ public class M extends Activity {
         backBtn.setOnClickListener(v -> { U.tap(v); showConfig(false); });
         topBar.addView(backBtn, new LinearLayout.LayoutParams(U.dp(this, 44), U.dp(this, 44)));
 
-        TextView title = U.txt(this, "Settings", 19f, U.TXT, true);
+        TextView title = U.txt(this, confSub == 1 ? "Widget" : confSub == 2 ? "Backup" : confSub == 3 ? "Tools" : "Settings", 19f, U.TXT, true);
         title.setPadding(U.dp(this, 8), 0, 0, 0);
         topBar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
         cfgLocBadge = U.pill(this, adi(this) ? "Adirai • IST" : "Dubai • GST", U.ACCENT_SOFT, 0, U.ACCENT_TXT, 11f);
@@ -2929,6 +2954,8 @@ public class M extends Activity {
         LinearLayout f = new LinearLayout(this);
         f.setOrientation(LinearLayout.VERTICAL);
         f.setPadding(U.dp(this, 16), U.dp(this, 4), U.dp(this, 16), U.dp(this, 32));
+
+        LinearLayout wf = secBox(), bf = secBox(), tf = secBox();   // Widget, Backup, Tools: own screens, opened from the Menu
 
         // 0. Location & Profile
         f.addView(U.sectionLabel(this, "Location & Profile"));
@@ -3034,14 +3061,14 @@ public class M extends Activity {
         f.addView(dndCard);
 
         // 6. Home Screen Widget
-        f.addView(U.sectionLabel(this, "Home Screen Widget"));
+        wf.addView(U.sectionLabel(this, "Home Screen Widget"));
         LinearLayout widCard = U.card(this);
         widCard.addView(themeRow("wthm", "Widget theme"));
         widCard.addView(U.divider(this));
         widCard.addView(switchRow("wcd", true, "Show countdown on widget", "Live countdown under the next prayer"));
         widCard.addView(U.divider(this));
         widCard.addView(switchRow("wl3", false, "Show Last 1/3 on widget", "Appears when widget height has extra room"));
-        f.addView(widCard);
+        wf.addView(widCard);
 
         // 7. Reliability & Permissions
         f.addView(U.sectionLabel(this, "Reliability & Background"));
@@ -3091,16 +3118,16 @@ public class M extends Activity {
         relCard.addView(kaBtn);
         f.addView(relCard);
 
-        f.addView(U.sectionLabel(this, "Backup"));
+        bf.addView(U.sectionLabel(this, "Backup"));
         LinearLayout bkCard = U.card(this);
         bkCard.addView(backupRow());
-        f.addView(bkCard);
+        bf.addView(bkCard);
 
         // 8. Test & Tools
-        f.addView(U.sectionLabel(this, "Tools & Timetable"));
+        tf.addView(U.sectionLabel(this, "Tools & Timetable"));
         LinearLayout offCard = U.card(this);
         offCard.addView(switchRow("off", false, "Pause this app", "No alarms, reminders or Do Not Disturb. Times and widget still work."));
-        f.addView(offCard);
+        tf.addView(offCard);
         LinearLayout testCard = U.card(this);
         testCard.setPadding(U.dp(this, 14), U.dp(this, 14), U.dp(this, 14), U.dp(this, 14));
 
@@ -3138,7 +3165,7 @@ public class M extends Activity {
         testStatus.setPadding(U.dp(this, 4), U.dp(this, 10), U.dp(this, 4), 0);
         testStatus.setVisibility(View.GONE);
         testCard.addView(testStatus);
-        f.addView(testCard);
+        tf.addView(testCard);
 
         LinearLayout aboutCard = U.card(this);
         aboutCard.setPadding(U.dp(this, 16), U.dp(this, 14), U.dp(this, 16), U.dp(this, 14));
@@ -3152,12 +3179,12 @@ public class M extends Activity {
         abBody.setPadding(0, U.dp(this, 6), 0, 0);
         abBody.setLineSpacing(0, 1.25f);
         aboutCard.addView(abBody);
-        f.addView(aboutCard, abLp);
+        tf.addView(aboutCard, abLp);
 
         collapsible(f);
         ScrollView sv = new ScrollView(this);
         cfgSv = sv;
-        sv.addView(f);
+        sv.addView(confSub == 1 ? wf : confSub == 2 ? bf : confSub == 3 ? tf : f);
         outer.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
 
         applyInsets(outer);
