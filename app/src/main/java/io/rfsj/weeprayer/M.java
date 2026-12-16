@@ -1358,6 +1358,7 @@ public class M extends Activity {
             az.setMinWidth((int) Math.ceil(az.getPaint().measureText("00:00 AM")));  // keeps the glyphs in line
             r.addView(rowGlyphs[i] = new LinearLayout(this));
             r.setClipChildren(false);                  // the glyphs leave the row when the table expands
+            r.setClipToPadding(false);                 // padding clips too, unless told not to
             rowGlyphs[i].setClipChildren(false);
             r.addView(timesCol);
 
@@ -1408,6 +1409,7 @@ public class M extends Activity {
         l3Time.setMinWidth((int) Math.ceil(l3Time.getPaint().measureText("00:00 AM")));
         l3Row.addView(rowGlyphs[5] = new LinearLayout(this));
         l3Row.setClipChildren(false);
+        l3Row.setClipToPadding(false);
         rowGlyphs[5].setClipChildren(false);
         l3Row.addView(l3Col);
 
