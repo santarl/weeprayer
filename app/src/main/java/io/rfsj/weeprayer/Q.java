@@ -8,7 +8,7 @@ import java.util.List;
 /**
  * One reminder on a prayer (a pill): what it does, what it counts from, and how long before or after. Stored per
  * prayer (0-4: Fajr..Isha, 5: Last 1/3 of night) as one pref string "rm0".."rm5", reminders separated by ';' and
- * fields by ',': type,anchor,direction,minutes,live,off (older entries without the last field are on). Nothing schedules from these yet.
+ * fields by ',': type,anchor,direction,minutes,live,off (older entries without the last field are on). M.pills hands them to P.nextEvent, which schedules them.
  */
 final class Q {
     static final int NOTIF = 0, ALARM = 1, OVERLAY = 2, CLOCK = 3;     // type

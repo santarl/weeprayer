@@ -15,7 +15,7 @@ public class S extends Service {
     /** App swiped away from recents: register the alarms again. */
     @Override public void onTaskRemoved(Intent root) {
         M.loc(this);
-        M.schedule(this, System.currentTimeMillis() * 8 + 7);
+        M.schedule(this, System.currentTimeMillis() * 64 + 63);
         super.onTaskRemoved(root);
     }
 
@@ -38,7 +38,7 @@ public class S extends Service {
         }
         if (Build.VERSION.SDK_INT >= 34) startForeground(1, b.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
         else startForeground(1, b.build());
-        if (i == null) M.schedule(this, System.currentTimeMillis() * 8 + 7); // restarted by Android after being killed
+        if (i == null) M.schedule(this, System.currentTimeMillis() * 64 + 63); // restarted by Android after being killed
         return START_STICKY;
     }
 }

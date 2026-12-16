@@ -117,7 +117,7 @@ final class O {
 
     private static void show(Context c, long when, int color, String title, boolean cu) {
         if (!cu) upOn = false;                       // a new countdown replaces the count-up
-        if (!M.on(c, "ov", false) || !Settings.canDrawOverlays(c)) { hide(); return; }
+        if (!Settings.canDrawOverlays(c)) { hide(); return; }
         Context a = c.getApplicationContext();
         wanted = true; wCu = cu; wWhen = when; wColor = color; wTitle = title; wCtx = a;
         if (front) return;

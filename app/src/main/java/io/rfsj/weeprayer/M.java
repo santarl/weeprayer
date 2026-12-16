@@ -179,6 +179,7 @@ public class M extends Activity {
     }
 
     static void loc(Context c) {
+        migrate(c);
         boolean lm = light(c);
         int i = val(c, "athm", 0, 0, U.PAL.length - 1);
         if (lm) { int l = val(c, "lthm", -1, -1, U.PAL.length - 1); if (l >= 0) i = l; } // -1 is Auto
@@ -349,7 +350,48 @@ public class M extends Activity {
         sp(c).edit().putLong("dnduntil", 0).remove("nra").apply();
     }
 
-    /** Arms up to RING_SLOTS upcoming audible reminders via AlarmClock so Doze and OEM standby cannot defer them. */
+    /** The pills as P reads them: [prayer][index] = {type, anchor, direction, minutes, live}, null for one switched off. */
+    static int[][][] pills(Context c) {
+        int[][][] out = new int[6][][];
+        for (int k = 0; k < 6; k++) {
+            List<Q> l = Q.get(c, k);
+            out[k] = new int[l.size()][];
+            for (int i = 0; i < l.size(); i++) {
+                Q q = l.get(i);
+                out[k][i] = q.off ? null : new int[]{q.type, q.anchor, q.dir, q.min, q.live ? 1 : 0};
+            }
+        }
+        return out;
+    }
+
+    /** True if some prayer has a pill of this type that is switched on. */
+    static boolean has(Context c, int type) {
+        for (int[][] k : pills(c)) for (int[] q : k) if (q != null && q[0] == type) return true;
+        return false;
+    }
+
+    /** Once, the first time the pills drive the reminders: turns the old settings into pills (next to any already made), so nothing changes. */
+    static void migrate(Context c) {
+        if (on(c, "rmv", false)) return;
+        List<int[]>[] conv = P.migrate(new P.Old() {
+            @Override public boolean on(String key, boolean def) { return M.on(c, key, def); }
+            @Override public int val(String key, int def, int lo, int hi) { return M.val(c, key, def, lo, hi); }
+        }, iqAll(c));
+        for (int k = 0; k < 6; k++) {
+            List<Q> l = Q.get(c, k);
+            for (int[] x : conv[k]) {
+                Q q = new Q(x[0], x[1], x[2], x[3], x[4] == 1, x[5] == 1);
+                boolean dup = false;
+                for (Q o : l) dup |= o.enc().equals(q.enc());
+                if (!dup && l.size() < P.PILL_MAX) l.add(q);
+            }
+            Q.put(c, k, l);
+        }
+        long key = System.currentTimeMillis() * 64 + 63;      // the stored positions were in the old event keys
+        sp(c).edit().putBoolean("rmv", true).putLong("rk", key).putLong("sk", key).commit();
+    }
+
+    /** Arms up to RING_SLOTS upcoming Alarm pills via AlarmClock so Doze and OEM standby cannot defer them. */
     static void scheduleRing(Context c) {
         loc(c);
         if (paused(c)) { quiet(c); return; }
@@ -359,18 +401,15 @@ public class M extends Activity {
             return;
         }
         long now = System.currentTimeMillis();
-        long rk = sp(c).getLong("rk", now * 8 + 7);
-        int pm = sp(c).getInt("pm", 31);
-        int azMask = !clockTimer(c) && on(c, "az", true) ? pm : 0;
-        boolean l3r = !clockTimer(c) && on(c, "l3r", false);
-        int iqMask = on(c, "iqa", false) ? pm : 0;
-        int biq = beforeIq(c);
+        long rk = sp(c).getLong("rk", now * 64 + 63);
+        int[][][] pills = pills(c);
+        int[] iq = iqAll(c);
         List<String> l = lines(c);
-        List<long[]> events = P.upcomingRings(l, rk, azMask, l3r, iqMask, iqAll(c), biq, pm, azoAll(c), RING_SLOTS);
+        List<long[]> events = P.upcomingEvents(l, rk, pills, iq, true, 0, 0, RING_SLOTS);
         while (!events.isEmpty() && events.get(0)[0] < now - STALE) {
             long[] skipped = events.get(0);
-            rk = P.key(skipped[0], (int) skipped[1]);
-            events = P.upcomingRings(l, rk, azMask, l3r, iqMask, iqAll(c), biq, pm, azoAll(c), RING_SLOTS);
+            rk = P.ekey(skipped[0], (int) skipped[1]);
+            events = P.upcomingEvents(l, rk, pills, iq, true, 0, 0, RING_SLOTS);
         }
         AlarmManager am = c.getSystemService(AlarmManager.class);
         boolean exact = Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms();
@@ -378,9 +417,7 @@ public class M extends Activity {
             int req = RING_REQ_BASE + slot;
             if (slot < events.size()) {
                 long[] e = events.get(slot);
-                String name = e[2] == 5 ? "Last third" : P.nameAt((int) e[2], e[3]);
-                Intent i = new Intent(c, T.class).setAction(EVT_RING)
-                        .putExtra("k", (int) e[1]).putExtra("n", name).putExtra("t", e[3]).putExtra("p", (int) e[2]).putExtra("e", e[0]);
+                Intent i = new Intent(c, T.class).setAction(EVT_RING).putExtra("ev", e);
                 PendingIntent pi = PendingIntent.getBroadcast(c, req, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
                 long at = Math.max(e[0], now + 200 + slot * 50L);
                 if (exact) am.setAlarmClock(new AlarmManager.AlarmClockInfo(at, open(c)), pi);
@@ -395,32 +432,27 @@ public class M extends Activity {
         else sp(c).edit().putLong("rk", rk).remove("nra").commit();
     }
 
-    /** Schedules the single next silent/maintenance event independently of the rolling AlarmClock slots. */
+    /** Schedules the single next silent/maintenance event (every pill but Alarm, DND, the daily refresh) independently of the rolling AlarmClock slots. */
     static void scheduleSilent(Context c) {
         loc(c);
         if (paused(c)) { quiet(c); return; }
         if (adi(c) && !fresh(c)) refresh(c);
         long now = System.currentTimeMillis();
-        long sk = sp(c).getLong("sk", now * 8 + 7);
+        long sk = sp(c).getLong("sk", now * 64 + 63);
         boolean dnd = on(c, "dnd", false);
         long b = dnd ? val(c, "dndb", 5, 1, 120) * 60000L : 0;
         long a = dnd ? val(c, "dnda", 35, 1, 120) * 60000L : 0;
-        int pm = sp(c).getInt("pm", 31);
-        int azMask = !clockTimer(c) && on(c, "az", true) ? pm : 0;
-        int iqMask = on(c, "iqa", false) ? pm : 0;
-        boolean l3 = on(c, "l3r", false);
-        long[] e = fresh(c) ? P.nextSilent(lines(c), sk, pre(c), l3, l3 && clockTimer(c), azMask, iqMask, b, a, iqAll(c)) : null;
+        long[] e = fresh(c) ? P.nextEvent(lines(c), sk, pills(c), iqAll(c), false, b, a) : null;
         long at;
         Intent i = new Intent(c, T.class).setAction(EVT);
         if (e != null) {
             at = e[0];
-            String name = e[2] == 5 ? "Last third" : P.nameAt((int) e[2], e[3]);
-            i.putExtra("k", (int) e[1]).putExtra("n", name).putExtra("t", e[3]).putExtra("p", (int) e[2]).putExtra("e", at);
+            i.putExtra("ev", e);
         } else {
             at = fresh(c)
                     ? ym().plusMonths(1).atDay(1).atTime(0, 10).atZone(P.Z).toInstant().toEpochMilli()
                     : now + 3600_000L;
-            i.putExtra("k", 2).putExtra("n", "").putExtra("t", 0L).putExtra("p", 0).putExtra("e", at);
+            i.putExtra("ev", new long[]{at, P.SLOT_DAY, 0, 0, 0, 0, -1, 0, 0, 0, 0});      // nothing to do but refresh the table
         }
         PendingIntent pi = PendingIntent.getBroadcast(c, 0, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         set(c, Math.max(at, now + 200), pi);
@@ -443,7 +475,7 @@ public class M extends Activity {
     }
 
     static void after(Context c) {
-        schedule(c, System.currentTimeMillis() * 8 + 7);
+        schedule(c, System.currentTimeMillis() * 64 + 63);
         dndOff(c);
         W.all(c);
         keep(c);
@@ -477,11 +509,11 @@ public class M extends Activity {
 
     // ---------- built-in countdown notification (silent, ticks by itself) ----------
     static void note(Context c, String title, String text, long when, long timeoutMs, int color) {
-        note(c, title, text, when, timeoutMs, color, false);
+        note(c, title, text, when, timeoutMs, color, false, false);
     }
 
-    /** up = counts the time since `when` instead of down to it (and leaves the overlay alone). */
-    static void note(Context c, String title, String text, long when, long timeoutMs, int color, boolean up) {
+    /** up = counts the time since `when` instead of down to it. overlay = an Overlay pill: also draws it over other apps (and the notification gets Dismiss). */
+    static void note(Context c, String title, String text, long when, long timeoutMs, int color, boolean up, boolean overlay) {
         if (paused(c)) return;
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel("rem", "Prayer countdown", NotificationManager.IMPORTANCE_LOW));
@@ -499,11 +531,11 @@ public class M extends Activity {
                 .setChronometerCountDown(!up)
                 .setTimeoutAfter(Math.max(1000, timeoutMs))
                 .setContentIntent(open(c));
-        if (on(c, "ov", false))
+        if (overlay)
             b.addAction(new Notification.Action.Builder((Icon) null, "Dismiss", PendingIntent.getBroadcast(c, 6,
                     new Intent(c, T.class).setAction(OVD), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE)).build());
         nm.notify(NOTE, b.build());
-        if (!up) O.show(c, when, color, title);
+        if (overlay && !up) O.show(c, when, color, title);
     }
 
     static void cancelNote(Context c) { c.getSystemService(NotificationManager.class).cancel(NOTE); O.hide(); }
@@ -2580,15 +2612,15 @@ public class M extends Activity {
     }
 
     void updateAlertBanner() {
-        boolean remOn = on(this, "az", true) || on(this, "ri", true) || on(this, "iqa", false);
+        boolean ringOn = has(this, Q.ALARM), remOn = ringOn || has(this, Q.NOTIF);
         boolean needNotif = Build.VERSION.SDK_INT >= 33
-                && (remOn || on(this, "np", true) || on(this, "ti", true) || on(this, "ka", false))
+                && (remOn || on(this, "ka", false))
                 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED;
         boolean needExact = Build.VERSION.SDK_INT >= 31 && !getSystemService(AlarmManager.class).canScheduleExactAlarms();
-        boolean needFsi = Build.VERSION.SDK_INT >= 34 && remOn
+        boolean needFsi = Build.VERSION.SDK_INT >= 34 && ringOn
                 && !getSystemService(NotificationManager.class).canUseFullScreenIntent();
-        boolean needOverlay = (remOn || clockTimer(this) || on(this, "ov", false)) && !Settings.canDrawOverlays(this);
-        boolean needBattery = remOn && !ignoring();
+        boolean needOverlay = (ringOn || has(this, Q.CLOCK) || has(this, Q.OVERLAY)) && !Settings.canDrawOverlays(this);
+        boolean needBattery = (remOn || has(this, Q.OVERLAY) || has(this, Q.CLOCK)) && !ignoring();
         boolean needDnd = on(this, "dnd", false) && !getSystemService(NotificationManager.class).isNotificationPolicyAccessGranted();
         String fetchErr = sp(this).getString("e", "");
         String fetchWarn = sp(this).getString("w", "");
