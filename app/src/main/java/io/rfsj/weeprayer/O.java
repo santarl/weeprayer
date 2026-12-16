@@ -127,6 +127,8 @@ final class O {
 
         @Override
         public void setText(CharSequence text, BufferType type) {
+            // the closed pill is filled twice a tick: setting the same text again must not forget what is rolling out
+            if (text != null && text.length() > 0 && getText() != null && text.toString().contentEquals(getText())) return;
             was = getText() == null ? "" : getText().toString();     // the text being replaced
             super.setText(text, type);
         }
