@@ -1457,11 +1457,25 @@ public class M extends Activity {
         sv.setFillViewport(true);
         sv.setVerticalScrollBarEnabled(false);
         ((U.FitScroll) sv).fit.addView(content);
+        ((U.FitScroll) sv).fit.stretch = this::stretchHome;
         mainSv = sv;
         root.addView(sv, new LinearLayout.LayoutParams(-1, -1));
 
         applyInsets(root);
         return root;
+    }
+
+    /** Fills a tall screen: most of the spare height goes to the timetable rows, the rest to the hero card. */
+    void stretchHome(int spare) {
+        int n = l3Row.getVisibility() == View.VISIBLE ? 6 : 5;
+        int row = spare * 3 / 4 / (n * 2);                      // above and below each row
+        for (int k = 0; k < 6; k++) {
+            View r = k < 5 ? pRows[k].getChildAt(0) : l3Row;
+            int v = U.dp(this, 11) + (k < n ? row : 0);
+            r.setPadding(r.getPaddingLeft(), v, r.getPaddingRight(), v);
+        }
+        int hero = U.dp(this, 18) + (spare - row * n * 2) / 2;
+        heroCard.setPadding(heroCard.getPaddingLeft(), hero, heroCard.getPaddingRight(), hero);
     }
 
     // ---------- Terminal app style: the plain monospace list, "config" top left ----------

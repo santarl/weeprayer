@@ -122,6 +122,7 @@ final class U {
         int avail;
         boolean free;                       // true: never shrink to fit (the table is expanded or opening)
         private float s = 1;
+        java.util.function.IntConsumer stretch; // shares spare screen height among the content; 0 resets
         Fit(Context c) { super(c); }
 
         private int measureAt(int w) {
@@ -131,7 +132,13 @@ final class U {
         }
 
         @Override protected void onMeasure(int ws, int hs) {
-            int w = MeasureSpec.getSize(ws), h = measureAt(w);
+            int w = MeasureSpec.getSize(ws);
+            if (stretch != null && !free) stretch.accept(0);    // while free the last stretch stays, so nothing jumps
+            int h = measureAt(w);
+            if (stretch != null && !free && h < avail) {
+                stretch.accept(avail - h);
+                h = measureAt(w);
+            }
             s = !free && h > avail && avail >= h * 0.8f ? avail / (float) h : 1;
             if (s < 1) { // wider before scaling, so it still spans the screen afterwards
                 h = measureAt(Math.round(w / s));
