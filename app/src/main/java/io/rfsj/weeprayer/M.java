@@ -366,12 +366,12 @@ public class M extends Activity {
                 Q q = new Q(x[0], x[1], x[2], x[3], x[4] == 1, x[5] == 1);
                 boolean dup = false;
                 for (Q o : l) dup |= o.enc().equals(q.enc());
-                if (!dup && l.size() < P.PILL_MAX) l.add(q);
+                if (!dup) l.add(q);
             }
             Q.put(c, k, l);
         }
-        long key = System.currentTimeMillis() * 64 + 63;      // the stored positions were in the old event keys
-        sp(c).edit().putBoolean("rmv", true).putLong("rk", key).putLong("sk", key).commit();
+        long key = P.ekeyAfter(System.currentTimeMillis());
+        sp(c).edit().putBoolean("rmv", true).putLong("rk2", key).putLong("sk2", key).commit();
     }
 
     /** Arms up to RING_SLOTS upcoming Alarm pills via AlarmClock so Doze and OEM standby cannot defer them. */
@@ -384,7 +384,7 @@ public class M extends Activity {
             return;
         }
         long now = System.currentTimeMillis();
-        long rk = sp(c).getLong("rk", now * 64 + 63);
+        long rk = sp(c).getLong("rk2", P.ekeyAfter(now));
         int[][][] pills = pills(c);
         int[] iq = iqAll(c);
         List<String> l = lines(c);
@@ -411,8 +411,8 @@ public class M extends Activity {
                 if (pi != null) am.cancel(pi);
             }
         }
-        if (!events.isEmpty()) sp(c).edit().putLong("rk", rk).putLong("nra", events.get(0)[0]).commit();
-        else sp(c).edit().putLong("rk", rk).remove("nra").commit();
+        if (!events.isEmpty()) sp(c).edit().putLong("rk2", rk).putLong("nra", events.get(0)[0]).commit();
+        else sp(c).edit().putLong("rk2", rk).remove("nra").commit();
     }
 
     /** Schedules the single next silent/maintenance event (every pill but Alarm, DND, the daily refresh) independently of the rolling AlarmClock slots. */
@@ -421,7 +421,7 @@ public class M extends Activity {
         if (paused(c)) { quiet(c); return; }
         if (adi(c) && !fresh(c)) refresh(c);
         long now = System.currentTimeMillis();
-        long sk = sp(c).getLong("sk", now * 64 + 63);
+        long sk = sp(c).getLong("sk2", P.ekeyAfter(now));
         boolean dnd = on(c, "dnd", false);
         long b = dnd ? val(c, "dndb", 5, 1, 120) * 60000L : 0;
         long a = dnd ? val(c, "dnda", 35, 1, 120) * 60000L : 0;
@@ -444,7 +444,7 @@ public class M extends Activity {
     static void schedule(Context c, long afterKey) {
         loc(c);
         if (paused(c)) { quiet(c); return; }
-        sp(c).edit().putLong("rk", afterKey).putLong("sk", afterKey).apply();
+        sp(c).edit().putLong("rk2", afterKey).putLong("sk2", afterKey).apply();
         scheduleRing(c);
         scheduleSilent(c);
     }
@@ -458,7 +458,7 @@ public class M extends Activity {
     }
 
     static void after(Context c) {
-        schedule(c, System.currentTimeMillis() * 64 + 63);
+        schedule(c, P.ekeyAfter(System.currentTimeMillis()));
         dndOff(c);
         W.all(c);
         keep(c);
@@ -466,7 +466,7 @@ public class M extends Activity {
     }
 
     static void afterSilent(Context c, long silentKey) {
-        sp(c).edit().putLong("sk", silentKey).commit();
+        sp(c).edit().putLong("sk2", silentKey).commit();
         scheduleSilent(c);
         if (fresh(c) && !paused(c) && sp(c).getLong("nra", 0) < System.currentTimeMillis() - STALE) scheduleRing(c);
         dndOff(c);
@@ -2092,7 +2092,6 @@ public class M extends Activity {
             U.tap(v);
             Q nq = new Q(f[0], f[1], f[2], f[3], live[0] && f[0] == Q.NOTIF && f[2] == Q.BEFORE && f[3] > 0, old != null && old.off);
             if ((nq.type == Q.OVERLAY || nq.type == Q.CLOCK) && nq.min == 0) { toast("Set the minutes"); return; }   // they are a window of minutes
-            if (old == null && all.size() >= P.PILL_MAX) { toast("Up to " + P.PILL_MAX + " reminders per prayer"); return; }
             int timers = 0;
             for (int i = 0; i < all.size(); i++) {
                 if (i == idx) continue;

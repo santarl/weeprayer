@@ -280,11 +280,16 @@ final class P {
     // ---------- reminders (the pills, see Q) ----------
     // A pill is {type, anchor, direction, minutes, live, off}, the same numbers Q stores. Types: 0 Notification, 1 Alarm,
     // 2 Overlay, 3 Clock timer; anchor 0 azaan, 1 iqamah (the last third has only its start); direction 0 before, 1 after.
-    static final int PILL_MAX = 8;                                   // pills per prayer: the slot is prayer * 8 + index
-    static final int SLOT_DND_ON = 48, SLOT_DND_OFF = 53, SLOT_DAY = 60;
+    // Slots, 16 bits, order events that fall at the same time: pill i of prayer p is i * 6 + p, then Do Not Disturb on and off (per
+    // prayer) and the daily refresh at the top. Nobody meets PILL_MAX: it only keeps the pill slots below the others.
+    static final int PILL_MAX = 9000;
+    static final int SLOT_DND_ON = 65000, SLOT_DND_OFF = 65010, SLOT_DAY = 65100;
 
     /** Orders events by time, then slot (so two events at the same time are both handled, in order). */
-    static long ekey(long time, int slot) { return time * 64 + slot; }
+    static long ekey(long time, int slot) { return time << 16 | slot; }
+
+    /** A cursor just after everything at `time`: where the schedule starts from. */
+    static long ekeyAfter(long time) { return ekey(time, 0xFFFF); }
 
     /**
      * When a pill starts and ends, for a prayer at `prayer` whose anchor (azaan, iqamah, or the last third's start) is at
@@ -332,7 +337,7 @@ final class P {
                     if (q == null || (q[0] == 1) != audible) continue;
                     long a = q[1] == 1 && p < 5 ? t + iq[p] * 60000L : t;
                     long[] s = pillSpan(q, t, a);
-                    if (s != null) best = pickE(best, new long[]{s[0], p * 8 + i, p, t, a, s[1], q[0], q[1], q[2], q[3], q[4]}, afterKey);
+                    if (s != null) best = pickE(best, new long[]{s[0], i * 6 + p, p, t, a, s[1], q[0], q[1], q[2], q[3], q[4]}, afterKey);
                 }
                 if (!audible && dndB > 0 && p < 5) {
                     best = pickE(best, new long[]{t - dndB, SLOT_DND_ON + p, p, t, t, t, -1, 0, 0, 0, 0}, afterKey);
@@ -399,7 +404,6 @@ final class P {
             add(out[5], 0, 0, 0, lead, true, false);
             if (!clock) add(out[5], azType[0], 0, 0, o.val("azo5", 0, 0, 60), false, false);
         }
-        for (int i = 0; i < 6; i++) while (out[i].size() > PILL_MAX) out[i].remove(out[i].size() - 1);
         return out;
     }
 }

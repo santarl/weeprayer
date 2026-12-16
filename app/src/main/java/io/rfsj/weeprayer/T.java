@@ -49,7 +49,7 @@ public class T extends BroadcastReceiver {
                     || (!third && anchor == Q.AZAAN && (min == 0 || dir == Q.AFTER) && now < iqAt);
 
             if (M.EVT_RING.equals(a)) {
-                M.sp(c).edit().putLong("rk", Math.max(key, M.sp(c).getLong("rk", 0))).commit();
+                M.sp(c).edit().putLong("rk2", Math.max(key, M.sp(c).getLong("rk2", 0))).commit();
                 M.scheduleRing(c);
             }
 
