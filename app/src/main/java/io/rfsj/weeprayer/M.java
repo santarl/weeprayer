@@ -2003,7 +2003,8 @@ public class M extends Activity {
 
     /**
      * Add (idx -1) or edit a reminder on prayer k: type, before or after, azaan or iqamah, the minutes on the round
-     * dial, and for a Notification before the prayer, Live countdown. At most one countdown (Overlay or Clock timer)
+     * dial, and for a Notification before the prayer, Live countdown. Two steps: the type, then the timing
+     * (editing opens on the timing). At most one countdown (Overlay or Clock timer)
      * per prayer, and no two with the same type, anchor and time.
      */
     void remDlg(int k, int idx) {
@@ -2019,6 +2020,15 @@ public class M extends Activity {
         TextView ttl = U.txt(this, (old == null ? "Add reminder" : "Edit reminder") + " \u2022 " + (k == 5 ? "Last 1/3 of night" : P.N[k]), 17f, U.TXT, true);
         ttl.setGravity(Gravity.CENTER);
         b.addView(ttl);
+        final LinearLayout what = new LinearLayout(this), when = new LinearLayout(this);   // step 1: the type; step 2: the timing
+        what.setOrientation(LinearLayout.VERTICAL);
+        when.setOrientation(LinearLayout.VERTICAL);
+        when.setGravity(Gravity.CENTER_HORIZONTAL);
+        final TextView back = U.txt(this, "", 13f, U.ACCENT_TXT, true);
+        back.setGravity(Gravity.CENTER);
+        back.setPadding(U.dp(this, 12), U.dp(this, 8), U.dp(this, 12), U.dp(this, 8));
+        back.setBackground(U.ripple(this, 0, 0, 10));
+        when.addView(back);
         final TextView sum = U.txt(this, "", 13f, U.TXT_MUTED, false), perm = U.txt(this, "Overlay needs \"Display over other apps\". Tap to allow.", 12.5f, U.ACCENT_TXT, false);
         sum.setGravity(Gravity.CENTER);
         perm.setGravity(Gravity.CENTER);
@@ -2038,14 +2048,14 @@ public class M extends Activity {
             perm.setVisibility(f[0] == Q.OVERLAY && !Settings.canDrawOverlays(this) ? View.VISIBLE : View.GONE);
         };
         boolean clock = clockTimer(this) || f[0] == Q.CLOCK;     // the Clock app timer is offered only when it is switched on in Settings
-        View type = chips(clock ? Q.TYPE : Arrays.copyOf(Q.TYPE, 3), f, 0, show[0]);
-        b.addView(type, U.rowLp(this, 8));
-        b.addView(chips(new String[]{"Before", "After"}, f, 2, show[0]), U.rowLp(this, 4));
-        b.addView(chips(new String[]{"Azaan", "Iqamah"}, f, 1, show[0]), U.rowLp(this, 4));
-        b.addView(new U.Dial(this, f[3], n -> { f[3] = n; show[0].run(); }));
-        b.addView(sum);
-        b.addView(perm);
-        b.addView(liveRow, U.rowLp(this, 4));
+        when.addView(chips(new String[]{"Before", "After"}, f, 2, show[0]), new LinearLayout.LayoutParams(-2, -2));
+        when.addView(chips(new String[]{"Azaan", "Iqamah"}, f, 1, show[0]), new LinearLayout.LayoutParams(-2, -2));
+        when.addView(new U.Dial(this, f[3], n -> { f[3] = n; show[0].run(); }));
+        when.addView(sum);
+        when.addView(perm);
+        when.addView(liveRow, U.rowLp(this, 4));
+        b.addView(what, U.rowLp(this, 12));
+        b.addView(when, U.rowLp(this, 4));
         show[0].run();
         android.app.Dialog dlg = new android.app.Dialog(this);
         dlg.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
@@ -2086,6 +2096,34 @@ public class M extends Activity {
             dlg.dismiss();
         });
         b.addView(btns, new LinearLayout.LayoutParams(-1, -2));
+        final java.util.function.Consumer<Boolean> step = timing -> {
+            what.setVisibility(timing ? View.GONE : View.VISIBLE);
+            when.setVisibility(timing ? View.VISIBLE : View.GONE);
+            yes.setVisibility(timing ? View.VISIBLE : View.GONE);
+            back.setText("\u2039 " + Q.TYPE[f[0]]);
+            back.setContentDescription("Change type, now " + Q.TYPE[f[0]]);
+        };
+        for (int t = 0; t < (clock ? 4 : 3); t++) {
+            final int type = t;
+            TextView c = U.txt(this, Q.TYPE[t], 15f, U.TXT, true);
+            c.setGravity(Gravity.CENTER_VERTICAL);
+            c.setPadding(U.dp(this, 16), U.dp(this, 14), U.dp(this, 16), U.dp(this, 14));
+            c.setBackground(U.ripple(this, U.CARD, U.STROKE, 12));
+            android.graphics.drawable.Drawable icon = getDrawable(GLYPH[t]).mutate();
+            icon.setTint(col(k));
+            icon.setBounds(0, 0, U.dp(this, 20), U.dp(this, 20));
+            c.setCompoundDrawablesRelative(icon, null, null, null);
+            c.setCompoundDrawablePadding(U.dp(this, 14));
+            c.setOnClickListener(v -> { U.tap(v); f[0] = type; show[0].run(); step.accept(true); });
+            what.addView(c, U.rowLp(this, 8));
+        }
+        back.setOnClickListener(v -> { U.tap(v); step.accept(false); });
+        dlg.setOnKeyListener((x, code, e) -> {                  // the system Back goes to step 1 first when adding
+            if (old != null || code != android.view.KeyEvent.KEYCODE_BACK || when.getVisibility() != View.VISIBLE) return false;
+            if (e.getAction() == android.view.KeyEvent.ACTION_UP) step.accept(false);
+            return true;
+        });
+        step.accept(old != null);
         dlg.setContentView(b);
         dlg.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));
         dlg.getWindow().setLayout(U.dp(this, 300), -2);
