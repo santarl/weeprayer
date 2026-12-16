@@ -1754,6 +1754,8 @@ public class M extends Activity {
         expP = p;
         for (U.Grow g : pBox) g.setP(p);
         exFill.setP(p);
+        footerText.setAlpha(1 - p);                         // the footer fades out with the rest of Home
+        footerText.setVisibility(p == 1f ? View.INVISIBLE : View.VISIBLE);   // still takes its room, so the scroll maths holds; not tappable
         mainSv.scrollTo(0, Math.round(p * expPivot));
     }
 

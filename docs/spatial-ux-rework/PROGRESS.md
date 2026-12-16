@@ -26,3 +26,4 @@ Plan: section 7 of `ui_design_proposals.md`. One atomic commit per step on `ux/s
 - The last-third pill area follows `l3Show`. A rebuilt Home (theme change) starts collapsed.
 - If Home is already scaled by Fit when collapsed (slightly too tall), expanding drops the scale at once: a visible jump. Not handled.
 - Home may start scrolled in the expanded state if the table is taller than the screen: the swipe down collapses only when `scrollY <= expPivot`.
+- The footer (`footerText`) fades out as the table opens and is INVISIBLE (not GONE) once expanded, so the filler maths in `expBegin` stays right; `applyExp` restores it on collapse.
