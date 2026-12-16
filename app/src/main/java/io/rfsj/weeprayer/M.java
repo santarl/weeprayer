@@ -2054,10 +2054,14 @@ public class M extends Activity {
         cl.bottomMargin = U.dp(this, 4);
         when.addView(chips(new String[]{"Before", "After"}, f, 2, show[0]), cl);
         when.addView(chips(new String[]{"Azaan", "Iqamah"}, f, 1, show[0]), new LinearLayout.LayoutParams(-2, -2));
-        when.addView(new U.Dial(this, f[3], n -> { f[3] = n; show[0].run(); }));
+        LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(-2, -2);
+        dl.topMargin = U.dp(this, 4);
+        when.addView(new U.Dial(this, f[3], n -> { f[3] = n; show[0].run(); }), dl);
         when.addView(sum);
         when.addView(perm);
-        when.addView(liveRow, U.rowLp(this, 4));
+        LinearLayout.LayoutParams ll = U.rowLp(this, 4);
+        ll.topMargin = U.dp(this, 8);
+        when.addView(liveRow, ll);
         LinearLayout.LayoutParams wl = U.rowLp(this, 0);
         wl.topMargin = U.dp(this, 4);
         b.addView(what, wl);
