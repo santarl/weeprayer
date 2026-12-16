@@ -125,6 +125,7 @@ public class M extends Activity {
     boolean swiping;                        // a slide between locations is running
     BitmapDrawable pvSnap;                  // the other location's screen, parked beside this one while dragging
     boolean pvMenu;                         // the parked screen is the Menu (left of Home) or Home (right of the Menu)
+    int pvW;                                // how far the drag travels: a screen's width, or the Menu panel's
     int pvDir;                              // 1: it waits on the right, -1: on the left
     List<String> pvDubai, pvAdi;            // in memory only; never written to the prefs cache
     String pvDubaiYm = "", pvAdiYm = "", pvErr = "";
@@ -958,7 +959,7 @@ public class M extends Activity {
                 c.recycle();
                 dragX = ev.getX();
                 dx = 0;
-                if (inMenu) peekHome();                     // the Menu only goes left, back Home
+                if (inMenu) peekClose();                    // the Menu only goes left, back Home
                 else if (right && viewIdx() == 0) peekMenu();   // the Menu waits left of the first location
                 else peek();
             } else if (a == MotionEvent.ACTION_MOVE && Math.abs(dy) > 2 * slop && Math.abs(dy) > 2 * Math.abs(dx) && expStart(ev, dy < 0)) {
@@ -978,7 +979,7 @@ public class M extends Activity {
             vt = null;
             dragging = false;
             boolean toward = dx * pvDir < 0;                // the other screen is on the side the finger is pulling from
-            boolean far = Math.abs(dx) > cur().getWidth() / 3f;
+            boolean far = Math.abs(dx) > pvW / 3f;
             boolean flick = Math.abs(vx) > 600 && vx * dx > 0 && Math.abs(dx) > U.dp(this, 30);
             if (a == MotionEvent.ACTION_UP && toward && (far || flick)) {
                 if (pvMenu) goMenu();
@@ -986,7 +987,7 @@ public class M extends Activity {
             }
             else snapBack();
         } else {
-            float w = cur().getWidth();
+            float w = pvW;
             place(Math.max(-w, Math.min(w, dx * pvDir < 0 ? dx : dx * 0.25f)));     // nothing on that side: it resists
         }
         return true;
@@ -1013,7 +1014,11 @@ public class M extends Activity {
         stopSwipeAnim();                                // first, while cur() is still the screen being left
         inMenu = open;
         viewIdx = -1;
-        if (open) setContentView(menuV = buildMenu());
+        if (open) {
+            int w = mainV.getWidth() > 0 ? mainV.getWidth() : getResources().getDisplayMetrics().widthPixels, pw = panelW();
+            menuV = buildMenu();
+            setContentView(menuV, new ViewGroup.LayoutParams(w + pw, -1));   // the Menu panel, then Home beside it: the right part is off screen
+        }
         else {
             setContentView(mainV);
             after(this);
@@ -1021,7 +1026,30 @@ public class M extends Activity {
         }
     }
 
+    /** The Menu's width: under half of the screen, so Home stays partly in view beside it. */
+    int panelW() {
+        int w = mainV != null && mainV.getWidth() > 0 ? mainV.getWidth() : getResources().getDisplayMetrics().widthPixels;
+        return Math.round(w * 0.45f);
+    }
+
+    /** The Menu as it rests: the panel on the left and Home (as it shows now, dimmed) beside it. Tap Home to close. */
     View buildMenu() {
+        int w = mainV.getWidth() > 0 ? mainV.getWidth() : getResources().getDisplayMetrics().widthPixels;
+        int h = mainV.getHeight() > 0 ? mainV.getHeight() : getResources().getDisplayMetrics().heightPixels;
+        draw();
+        ImageView home = new ImageView(this);
+        home.setImageDrawable(snapOf(mainV, w, h));
+        home.setColorFilter(0x40000000);
+        home.setOnClickListener(v -> closeMenu());
+        FrameLayout f = new FrameLayout(this);
+        f.addView(buildPanel(), new FrameLayout.LayoutParams(panelW(), -1));
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(w, h);
+        lp.leftMargin = panelW();
+        f.addView(home, lp);
+        return f;
+    }
+
+    View buildPanel() {
         LinearLayout outer = new LinearLayout(this);
         outer.setOrientation(LinearLayout.VERTICAL);
         outer.setBackgroundColor(U.BG);
@@ -1643,6 +1671,7 @@ public class M extends Activity {
         int from = viewIdx(), to = from == 0 ? 1 : 0, sy = mainSv.getScrollY();
         int w = mainSv.getWidth(), h = mainSv.getHeight();
         pvDir = to > from ? 1 : -1;
+        pvW = w;
         viewIdx = to;
         draw();
         mainSv.scrollTo(0, 0);
@@ -1671,7 +1700,7 @@ public class M extends Activity {
     void moveSnap() {
         if (pvSnap == null) return;
         View v = cur();
-        int w = v.getWidth(), l = v.getLeft() + Math.round(v.getTranslationX()) + pvDir * w;
+        int w = pvW, l = v.getLeft() + Math.round(v.getTranslationX()) + pvDir * w;
         int t = pvMenu ? 0 : v.getTop(), h = pvMenu ? ((View) v.getParent()).getHeight() : v.getHeight();   // Menu and Home snaps cover the whole window
         pvSnap.setBounds(l, t, l + w, t + h);
         ((ViewGroup) v.getParent()).invalidate();
@@ -1796,11 +1825,11 @@ public class M extends Activity {
     void endPeek() {
         View v = cur();
         v.setTranslationX(0f);
+        pvMenu = false;
         if (pvSnap == null) return;
         ((ViewGroup) v.getParent()).getOverlay().remove(pvSnap);
         pvSnap.getBitmap().recycle();
         pvSnap = null;
-        pvMenu = false;
     }
 
     /** Slides this screen (and the parked one with it) to x, easing out, then runs done. Touches are ignored meanwhile. */
@@ -1825,10 +1854,10 @@ public class M extends Activity {
         return new BitmapDrawable(getResources(), b);
     }
 
-    /** Home drag to the right: parks the Menu on the left. */
+    /** Home drag to the right: parks the Menu panel on the left; Home moves over by the panel's width. */
     void peekMenu() {
-        int w = mainSv.getWidth(), h = ((View) mainSv.getParent()).getHeight();
-        View m = buildMenu();
+        int w = pvW = panelW(), h = ((View) mainSv.getParent()).getHeight();
+        View m = buildPanel();
         m.setPadding(mainV.getPaddingLeft(), mainV.getPaddingTop(), mainV.getPaddingRight(), mainV.getPaddingBottom());
         pvSnap = snapOf(m, w, h);
         pvMenu = true;
@@ -1837,21 +1866,25 @@ public class M extends Activity {
         place(0f);
     }
 
-    /** Menu drag to the left: parks Home (the active location, as it will show) on the right. */
-    void peekHome() {
-        draw();
-        pvSnap = snapOf(mainV, menuV.getWidth(), menuV.getHeight());
+    /** Menu drag to the left: nothing to park, Home is already beside the panel; the Menu slides left by the panel's width. */
+    void peekClose() {
+        pvW = panelW();
         pvMenu = true;
         pvDir = 1;
-        ((ViewGroup) menuV.getParent()).getOverlay().add(pvSnap);
-        place(0f);
+    }
+
+    /** Tap on Home beside the Menu: closes it the way a swipe left does. */
+    void closeMenu() {
+        if (swiping) return;
+        peekClose();
+        goMenu();
     }
 
     /** Finishes a Menu or Home drag: both screens slide on, then the other one is shown for real. */
     void goMenu() {
-        if (pvSnap == null || swiping) return;
+        if ((pvSnap == null && !inMenu) || swiping) return;
         final boolean toMenu = !inMenu;
-        final float w = cur().getWidth();
+        final float w = pvW;
         glide(-pvDir * w, Math.max(0L, (long) (220 * (w - Math.abs(cur().getTranslationX())) / w)), () -> {
             endPeek();
             showMenu(toMenu);

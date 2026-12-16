@@ -4,7 +4,8 @@ Plan: section 7 of `ui_design_proposals.md`. One atomic commit per step on `ux/s
 
 ## Done
 - Step 1: left Menu screen, swipe right from the first location (Dubai), one entry "Settings" that opens the old Settings.
-- Menu is a real screen left of Home: both directions follow the finger with the other screen parked beside it, and slide on with `glide`.
+- Menu is a panel left of Home: both directions follow the finger and slide on with `glide`.
+- Menu is a panel about 45% wide (`panelW()`), with Home still visible (dimmed) beside it. Tap Home, or swipe left, closes it.
 
 - Step 2 (replaces the earlier separate-screen steps 2, 3 and 3b, which were dropped): swipe up on Home expands the timetable in place. A pill area under each prayer (wraps to 2 lines, then scrolls; only the dead "+" pill for now), Home scrolls so the table is at the top, the hero and header are out of view. Swipe down at the top, or Back, collapses it. Menu has a "Reminders" entry that opens Home with the table expanded. Step 3 of the plan is merged into this.
 
@@ -14,10 +15,11 @@ Plan: section 7 of `ui_design_proposals.md`. One atomic commit per step on `ux/s
 ## Gotchas
 - Not compiled or run: the session had no JDK/Android SDK. Build and try the swipe on a device first.
 - Menu sits left of Dubai (`viewIdx` 0). Starting on Adirampattinam it takes two right swipes (first goes to Dubai, existing behaviour). Menu is not reachable in the Terminal style (`buildTerm` leaves `mainSv` null, so no swipe at all).
-- Parked screens: `cur()` is the screen being dragged (`menuV` while `inMenu`, else `mainSv`); `place`, `moveSnap`, `glide`, `endPeek`, `stopSwipeAnim` all use it. `pvMenu` marks that the parked bitmap is the Menu (`peekMenu`, left of Home, `pvDir = -1`) or Home (`peekHome`, right of the Menu, `pvDir = 1`); `goMenu()` finishes it. Bitmaps come from `snapOf`, which lays out a detached view. Location swipes (`peek`, `go`) are unchanged.
-- `dispatchTouchEvent`: the branch that picks the peek is next to `peekHome()`. Menu only starts a drag to the left.
+- Drags: `cur()` is the screen being dragged (`menuV` while `inMenu`, else `mainSv`); `place`, `moveSnap`, `glide`, `endPeek`, `stopSwipeAnim` all use it. `pvW` is how far the drag travels (a screen's width for location swipes, `panelW()` for the Menu). Opening: Home slides right by `pvW` and `peekMenu` parks a bitmap of the panel (`buildPanel`) on its left (`pvMenu`, `pvDir = -1`). Closing: `menuV` slides left by `pvW`, nothing is parked (`peekClose`, `pvDir = 1`, `pvSnap` null) because `buildMenu()` already holds Home beside the panel. `goMenu()` finishes both; `closeMenu()` is the tap. Bitmaps come from `snapOf`, which lays out a detached view. Location swipes (`peek`, `go`) are otherwise unchanged.
+- `menuV` is wider than the screen (`w + panelW()`, set in `showMenu`): panel, then a bitmap of Home taken when it opens (so Home on view does not tick while the Menu is open). The bitmap is of the active location.
+- `dispatchTouchEvent`: the branch that picks the drag is next to `peekClose()`. Menu only starts a drag to the left.
 - `showMenu` calls `stopSwipeAnim()` before flipping `inMenu`, on purpose: `cur()` must still be the screen being left.
-- Menu screen: `showMenu(boolean)` and `buildMenu()` just above `showConfig`. State `inMenu` (like `inConf`) is checked in `cur()`, `onBackPressed` and `tick`. `menuV` is rebuilt every open so it follows the theme.
+- Menu screen: `showMenu(boolean)`, `panelW()`, `buildMenu()` and `buildPanel()` just above `showConfig`. State `inMenu` (like `inConf`) is checked in `cur()`, `onBackPressed` and `tick`. `menuV` is rebuilt every open so it follows the theme.
 - Menu Settings entry sets `inMenu = false` then `showConfig(true)`; Back from Settings goes Home, not back to the Menu.
 - `onPause` resets `viewIdx` but not `inMenu`, so the Menu survives leaving the app.
 - Expanded table: `expP` is the progress (0 Home, 1 expanded). `expStart` (gesture gate, friend toast), `expBegin`, `applyExp`, `finishExp`, `settleExp` sit above `endPeek` in M.java; the drag branch is right after `vt.addMovement` in `dispatchTouchEvent`. Sideways swipes are off while `expP > 0`.
