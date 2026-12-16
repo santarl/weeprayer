@@ -233,11 +233,6 @@ final class P {
         return p;
     }
 
-    /** When the "before iqamah" reminder fires: never earlier than the azaan itself. */
-    static long beforeIqamah(long azaan, int iqMins, int before) {
-        return azaan + Math.max(0, iqMins - before) * 60000L;
-    }
-
     /** Start of the last third of the night that ends at Fajr on day d (0 if d is not stored). */
     static long third(List<String> lines, LocalDate d) {
         String[] t = row(lines, d), y = row(lines, d.minusDays(1));
@@ -280,83 +275,6 @@ final class P {
         for (int k = from; k < to; k++) out.add(new String[]{seq.get(k)[0], seq.get(k)[1], seq.get(k)[2], k == nx ? "1" : "0"});
         if (out.isEmpty()) out.add(new String[]{seq.get(4)[0], seq.get(4)[1], seq.get(4)[2], "0"});
         return out;
-    }
-
-    /** Orders events: by time, then kind (so two events at the same time are both handled, in order). */
-    static long key(long time, int kind) { return time * 8 + kind; }
-
-    private static long[] pick(long[] best, long time, int kind, int idx, long target, long afterKey) {
-        if (key(time, kind) <= afterKey) return best;
-        if (best != null && key(best[0], (int) best[1]) <= key(time, kind)) return best;
-        return new long[]{time, kind, idx, target};
-    }
-
-    /**
-     * Next audible reminder event after `afterKey`: {fireAt, kind (1=azaan/last-third, 4=before-iqamah, 5=iqamah), idx, prayerTime}, or null.
-     * `azMask`, `iqMask`, and `beforeMask` are 5-bit prayer masks (bit i = prayer i enabled).
-     */
-    static long[] nextRing(List<String> lines, long afterKey, int azMask, boolean ringL3, int iqMask, int[] iq, int before, int beforeMask, int[] azo) {
-        long[] best = null;
-        for (String l : lines) {
-            String[] f = l.split(",");
-            LocalDate d = LocalDate.parse(f[0]);
-            if (ringL3) {
-                long q = third(lines, d);
-                if (q != 0) best = pick(best, q - azo[5] * 60000L, 1, 5, q, afterKey);
-            }
-            for (int i = 0; i < 5; i++) {
-                long t = at(d, f[i + 1]);
-                if ((azMask >> i & 1) == 1) best = pick(best, t - azo[i] * 60000L, 1, i, t, afterKey);
-                if (before > 0 && (beforeMask >> i & 1) == 1) best = pick(best, beforeIqamah(t, iq[i], before), 4, i, t, afterKey);
-                if ((iqMask >> i & 1) == 1) best = pick(best, t + iq[i] * 60000L, 5, i, t, afterKey);
-            }
-        }
-        return best;
-    }
-
-    /** Returns up to `limit` upcoming audible reminder events after `afterKey`. */
-    static List<long[]> upcomingRings(List<String> lines, long afterKey, int azMask, boolean ringL3, int iqMask, int[] iq, int before, int beforeMask, int[] azo, int limit) {
-        List<long[]> out = new ArrayList<>();
-        long k = afterKey;
-        for (int n = 0; n < limit; n++) {
-            long[] e = nextRing(lines, k, azMask, ringL3, iqMask, iq, before, beforeMask, azo);
-            if (e == null) break;
-            out.add(e);
-            k = key(e[0], (int) e[1]);
-        }
-        return out;
-    }
-
-    /**
-     * Next silent/maintenance event after `afterKey`: {fireAt, kind (0=countdown, 1=silent azaan/last-third, 3=daily refresh, 5=silent iqamah, 6/7=DND), idx, prayerTime}, or null.
-     * Prayers masked off in `azMask` or `iqMask` still run silently here (countdown notifications, Clock iqamah timer, count-up overlay),
-     * and `silentL3` keeps kind 1 at last-third start in Clock-timer mode so the "Starts at..." notification is cleared cleanly.
-     */
-    static long[] nextSilent(List<String> lines, long afterKey, long pre, boolean third, boolean silentL3, int azMask, int iqMask, long dndB, long dndA, int[] iq) {
-        long[] best = null;
-        for (String l : lines) {
-            String[] f = l.split(",");
-            LocalDate d = LocalDate.parse(f[0]);
-            best = pick(best, d.atStartOfDay(Z).toInstant().toEpochMilli() + 5000, 3, 0, 0, afterKey);
-            if (third) {
-                long q = third(lines, d);
-                if (q != 0) {
-                    best = pick(best, q - pre, 0, 5, q, afterKey);
-                    if (silentL3) best = pick(best, q, 1, 5, q, afterKey);
-                }
-            }
-            for (int i = 0; i < 5; i++) {
-                long t = at(d, f[i + 1]);
-                best = pick(best, t - pre, 0, i, t, afterKey);
-                if ((azMask >> i & 1) == 0) best = pick(best, t, 1, i, t, afterKey);
-                if ((iqMask >> i & 1) == 0) best = pick(best, t + iq[i] * 60000L, 5, i, t, afterKey);
-                if (dndB > 0) {
-                    best = pick(best, t - dndB, 6, i, t, afterKey);
-                    best = pick(best, t + dndA, 7, i, t, afterKey);
-                }
-            }
-        }
-        return best;
     }
 
     // ---------- reminders (the pills, see Q) ----------

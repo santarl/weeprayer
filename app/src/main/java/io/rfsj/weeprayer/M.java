@@ -134,7 +134,7 @@ public class M extends Activity {
     boolean pvFetching;
     long pvRetryAt;
     LinearLayout heroCard, alertCard, l3Row;
-    View l3Divider, l3rRow;                 // l3rRow: the Settings switch for the last-third reminder
+    View l3Divider;
     TextView heroBadge, heroMeta, heroName, heroCountdown, heroSub, heroIqamahPill;
     View heroProgTrack, heroProgFill;
     TextView alertTitle, alertBody, alertAction;
@@ -146,15 +146,14 @@ public class M extends Activity {
     LinearLayout tomorrowRow;
     TextView tomorrowTime, l3Time, l3Left, schedTitle;
 
-    // Reminder rows in Settings
-    LinearLayout azoBox;
-    View azSoundRow, riSoundRow, rimRow, sdRow, sdtRow;
+    // Rows in Settings
+    View sdRow, sdtRow;
     /** Settings controls that must redraw from the prefs when Settings opens. */
     final List<Runnable> repaints = new ArrayList<>();
     boolean setupAfterNotif, awaitingBattery;
 
     // Config screen views & dynamic rows
-    View leadRow, dndbRow, dndaRow, kaBtn, dtRow, ipRow;
+    View dndbRow, dndaRow, kaBtn, dtRow;
     TextView cfgLocBadge, dndBadge, batBadge, notifBadge, exactBadge, ovBadge, fsiBadge, testStatus;
     EditText[] iqEdits = new EditText[5];
     Runnable pendingAlertClick;
@@ -165,8 +164,6 @@ public class M extends Activity {
     static boolean on(Context c, String k, boolean def) { return sp(c).getBoolean(k, def); }
 
     static int val(Context c, String k, int def, int lo, int hi) { return Math.max(lo, Math.min(hi, sp(c).getInt(k, def))); }
-
-    static long pre(Context c) { return val(c, "lead", 20, 1, 180) * 60000L; }
 
     /** The two locations: Dubai (times from the data branch) or Adirampattinam (the town's printed sheet, built in). */
     static boolean adi(Context c) { return on(c, "adi", false); }
@@ -198,20 +195,6 @@ public class M extends Activity {
         for (int i = 0; i < 5; i++) a[i] = iq(c, i);
         return a;
     }
-
-    /** Minutes the azaan alarm (and, at index 5, the last-third reminder) rings early, per prayer: the all-prayers "azo" plus that prayer's own "azo0".."azo4" (both 0 by default). */
-    static int[] azoAll(Context c) {
-        int[] a = new int[6];
-        for (int i = 0; i < 5; i++) a[i] = val(c, "azo", 0, 0, 60) + val(c, "azo" + i, 0, 0, 60);
-        a[5] = val(c, "azo5", 0, 0, 60); // the last third has its own, not added to the all-prayers minutes
-        return a;
-    }
-
-    /** Minutes of warning before iqamah, or 0 when that reminder is switched off. */
-    static int beforeIq(Context c) { return on(c, "ri", true) ? val(c, "rim", 5, 1, 60) : 0; }
-
-    /** Whether the reminders (at azaan, before iqamah) are on for prayer i (0-4). A bit mask in "pm": all five are on until one is turned off. */
-    static boolean prayerOn(Context c, int i) { return (sp(c).getInt("pm", 31) >> i & 1) == 1; }
 
     static int col(int idx) { return U.ink(COL[Math.max(0, Math.min(5, idx))]); }
 
@@ -545,8 +528,6 @@ public class M extends Activity {
     }
 
     // ---------- built-in reminder alarm (sound only, no vibration) ----------
-    static boolean rings(Context c, String key) { return on(c, key, on(c, "ring", true)); }
-
     static void alert(Context c, String title, String text, int color, boolean ring, long maxRingMs) {
         c.getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "weeprayer:alert").acquire(10000);
         try {
@@ -1767,29 +1748,6 @@ public class M extends Activity {
         return g;
     }
 
-    /** The bell switched prayer k's reminders off (true) or on: remembered, and its pills dim to match. */
-    void focusRow(int k) {
-        if (mainSv == null || viewIdx() != actIdx()) return;
-        if (expP == 0f) {
-            if (expDrag || swiping) return;
-            expBegin();
-            settleExp(true);
-        }
-        View row = k < 5 ? pRows[k] : l3Row;
-        mainSv.post(() -> {
-            int y = at(row, ((U.FitScroll) mainSv).fit.getChildAt(0))[1];
-            mainSv.smoothScrollTo(0, Math.max(Math.round(expPivot), y - U.dp(this, 90)));
-        });
-        if (k < 5) {
-            hl = k;
-            hlUntil = System.currentTimeMillis() + 1500;
-            draw();
-        } else {
-            l3Row.setBackground(U.round(U.CARD_HI, U.blend(U.STROKE, col(5), 0.35f), U.dp(this, 14)));
-            l3Row.postDelayed(() -> l3Row.setBackground(null), 1500);
-        }
-    }
-
     /** Redraws every area: whether "Copy from" shows depends on the other prayers. */
     void fillAllPills() {
         for (int k = 0; k < 6; k++) fillPills(flowOf(k), k);
@@ -2764,29 +2722,13 @@ public class M extends Activity {
         dispCard.addView(switchRow("l3", false, "Show Last 1/3 of Night", "Display Tahajjud start time on the main screen"));
         f.addView(dispCard);
 
-        // 2. Reminder sound
-        f.addView(U.sectionLabel(this, "Reminder Sound"));
+        // 2. Alarm sound (which reminders ring, and when, is set on the main screen)
+        f.addView(U.sectionLabel(this, "Alarm Sound"));
         LinearLayout sndCard = U.card(this);
-        azSoundRow = triRow("az", "azr", "At Azaan time");
-        sndCard.addView(azSoundRow);
-        azoBox = new LinearLayout(this);
-        azoBox.setOrientation(LinearLayout.VERTICAL);
-        azoBox.addView(stepperRow("azo", 0, 0, 60, "Minutes before Azaan", "Rings this early, for every prayer. 0 is at azaan time"));
-        for (int i = 0; i < 5; i++) azoBox.addView(stepperRow("azo" + i, 0, 0, 60, P.N[i] + " extra", "Added to the minutes above, for this prayer only"));
-        azoBox.addView(stepperRow("azo5", 0, 0, 60, "Last 1/3 of night offset", "Minutes before the last third starts. The minutes above do not apply"));
-        sndCard.addView(azoBox);
-        sndCard.addView(U.divider(this));
-        riSoundRow = triRow("ri", "rir", "Before Iqamah");
-        sndCard.addView(riSoundRow);
-        sndCard.addView(U.divider(this));
-        rimRow = stepperRow("rim", 5, 1, 60, "Minutes before Iqamah", "The reminder comes at azaan time if the iqamah gap is shorter");
-        sndCard.addView(rimRow);
-        sndCard.addView(U.divider(this));
-        sndCard.addView(triRow("iqa", "iqar", "At Iqamah time", false));
-        TextView sndHint = U.txt(this, "Off turns that reminder off for every prayer. The bell beside each prayer on the main screen turns it off for just that prayer. "
-                + "Notification plays one notification sound. "
-                + "Alarm rings on the alarm volume until you tap Stop (30 seconds at most, sound only — no vibration).", 12f, U.TXT_DIM, false);
-        sndHint.setPadding(U.dp(this, 16), 0, U.dp(this, 16), U.dp(this, 13));
+        TextView sndHint = U.txt(this, "Reminders are added on the main screen: swipe up for the timetable and tap + on a prayer. "
+                + "An Alarm rings on the alarm volume until you tap Stop (30 seconds at most, sound only, no vibration). "
+                + "A Notification plays one notification sound.", 12f, U.TXT_DIM, false);
+        sndHint.setPadding(U.dp(this, 16), U.dp(this, 13), U.dp(this, 16), U.dp(this, 13));
         sndCard.addView(sndHint);
         sndCard.addView(U.divider(this));
         sndCard.addView(soundPickRow());
@@ -2799,12 +2741,8 @@ public class M extends Activity {
         tmrCard.addView(U.divider(this));
         dtRow = switchRow("dt", true, "Auto-dismiss Clock timer", "Silences it at the azaan, clears it after the iqamah");
         tmrCard.addView(dtRow);
-        tmrCard.addView(U.divider(this));
-        ipRow = switchRow("ip", false, "Second timer to iqamah", "For Clock apps that don't count up after the azaan");
-        tmrCard.addView(ipRow);
-        TextView tmrHint = U.txt(this, "In-app: countdown notification, then the alarm screen at the azaan. "
-                + "Clock app: starts a timer in your phone's Clock app instead, and the in-app azaan alarm is turned off. "
-                + "Before-Iqamah reminders always use the in-app alarm.", 12f, U.TXT_DIM, false);
+        TextView tmrHint = U.txt(this, "Clock app adds a Clock timer to the reminder types: it starts a timer in your phone's Clock app. "
+                + "In-app hides that choice.", 12f, U.TXT_DIM, false);
         tmrHint.setPadding(U.dp(this, 16), 0, U.dp(this, 16), U.dp(this, 13));
         tmrCard.addView(tmrHint);
         f.addView(tmrCard);
@@ -2817,33 +2755,17 @@ public class M extends Activity {
         snzCard.addView(switchRow("asn", false, "Auto-snooze", "If nobody acts, the alarm snoozes itself when it stops, until the iqamah"));
         f.addView(snzCard);
 
-        // 3. Pre-Azaan Countdown
-        f.addView(U.sectionLabel(this, "Pre-Azaan Countdown"));
+        // 3. Overlay (an Overlay reminder draws the countdown, or the count-up, over other apps)
+        f.addView(U.sectionLabel(this, "Overlay"));
         LinearLayout preCard = U.card(this);
-        preCard.addView(switchRow("np", true, "Countdown notification", "Live color-coded countdown in notifications"));
-        preCard.addView(U.divider(this));
-        preCard.addView(switchRow("ov", false, "Screen overlay countdown", "Click-through timer drawn over other apps; dismiss from the notification"));
-        preCard.addView(U.divider(this));
         TextView ovEdit = U.pill(this, "\u270E Edit", U.ACCENT_SOFT, 0, U.ACCENT_TXT, 12f);
         preCard.addView(permRow("Overlay position and size", "Drag, pinch and snap on a preview", ovEdit,
                 v -> startActivity(new Intent(this, V.class))));
-        preCard.addView(U.divider(this));
-        preCard.addView(switchRow("cu", true, "Count up after Iqamah", "The overlay shows the time since the azaan once the iqamah is over"));
-        preCard.addView(U.divider(this));
-        preCard.addView(stepperRow("cum", 40, 1, 180, "Count-up duration", "Minutes the overlay counts up after the iqamah"));
-        preCard.addView(U.divider(this));
-        leadRow = stepperRow("lead", 20, 1, 180, "Countdown lead time", "Minutes before each azaan");
-        preCard.addView(leadRow);
-        preCard.addView(U.divider(this));
-        l3rRow = switchRow("l3r", false, "Last 1/3 of night reminder", "Countdown and reminder for the last third");
-        preCard.addView(l3rRow);
         f.addView(preCard);
 
         // 4. Iqamah
         f.addView(U.sectionLabel(this, "Iqamah (After Azaan)"));
         LinearLayout iqCard = U.card(this);
-        iqCard.addView(switchRow("ti", true, "Iqamah countdown notification", "Counts down from azaan to iqamah"));
-        iqCard.addView(U.divider(this));
         iqCard.addView(iqBox());
         f.addView(iqCard);
 
@@ -3289,7 +3211,7 @@ public class M extends Activity {
             if (key.equals("sys") || key.equals("hc")) { v.post(() -> U.reveal(this, v, () -> themeChanged(true))); return; }
             if (key.equals("off")) { after(this); v.post(() -> themeChanged(true)); return; }
             if (key.equals("sd") && isOn) { sp(this).edit().putBoolean(key, false).apply(); v.post(this::sdAsk); return; }
-            if (isOn && (key.equals("az") || key.equals("ri") || key.equals("np") || key.equals("ti") || key.equals("ka"))) askNotif();
+            if (isOn && key.equals("ka")) askNotif();
             if (key.equals("ka")) keep(this);
             if (key.equals("dnd") && !isOn) {
                 sp(this).edit().putLong("dnduntil", 0).apply();
@@ -3420,59 +3342,6 @@ public class M extends Activity {
         themeChanged(true); // redraws the row with the new name, keeping the scroll position
     }
 
-    LinearLayout triRow(final String enKey, final String ringKey, String label) {
-        return triRow(enKey, ringKey, label, true);
-    }
-
-    LinearLayout triRow(final String enKey, final String ringKey, String label, final boolean enDef) {
-        LinearLayout r = new LinearLayout(this);
-        r.setOrientation(LinearLayout.VERTICAL);
-        r.setPadding(U.dp(this, 16), U.dp(this, 13), U.dp(this, 16), U.dp(this, 13));
-        r.addView(U.txt(this, label, 14.5f, U.TXT, false));
-
-        LinearLayout seg = new LinearLayout(this);
-        seg.setOrientation(LinearLayout.HORIZONTAL);
-        seg.setBackground(U.round(U.BG, U.STROKE, U.dp(this, 10)));
-        seg.setPadding(U.dp(this, 3), U.dp(this, 3), U.dp(this, 3), U.dp(this, 3));
-        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-1, -2);
-        slp.topMargin = U.dp(this, 8);
-
-        final TextView[] b = new TextView[3];
-        String[] names = {"Off", "Notification", "Alarm"};
-        for (int i = 0; i < 3; i++) {
-            b[i] = U.txt(this, names[i], 12.5f, U.TXT_DIM, true);
-            b[i].setGravity(Gravity.CENTER);
-            b[i].setPadding(0, U.dp(this, 7), 0, U.dp(this, 7));
-            seg.addView(b[i], new LinearLayout.LayoutParams(0, -2, 1));
-        }
-
-        Runnable paint = () -> {
-            int s = !on(this, enKey, enDef) ? 0 : rings(this, ringKey) ? 2 : 1;
-            for (int i = 0; i < 3; i++) {
-                b[i].setBackground(i == s ? U.round(U.ACCENT, 0, U.dp(this, 8)) : null);
-                b[i].setTextColor(i == s ? U.ON_ACCENT : U.TXT_DIM);
-            }
-        };
-        paint.run();
-        repaints.add(paint);
-
-        for (int i = 0; i < 3; i++) {
-            final int pick = i;
-            b[i].setOnClickListener(v -> {
-                U.tap(v);
-                SharedPreferences.Editor e = sp(this).edit().putBoolean(enKey, pick != 0);
-                if (pick != 0) e.putBoolean(ringKey, pick == 2);
-                e.apply();
-                paint.run();
-                if (pick != 0) askNotif();
-                gates();
-                W.all(this);
-            });
-        }
-        r.addView(seg, slp);
-        return r;
-    }
-
     LinearLayout stepperRow(final String key, int def, int min, int max, String label, String sub) {
         return stepperRow(key, def, min, max, label, sub, null, 0);
     }
@@ -3552,44 +3421,6 @@ public class M extends Activity {
         return r;
     }
 
-    /** The round dial for how many extra minutes before azaan prayer k (5 = the last third) rings (the "azo"+k setting). */
-    void azoDial(int k) {
-        final int g = k == 5 ? 0 : val(this, "azo", 0, 0, 60);
-        final int[] pick = {val(this, "azo" + k, 0, 0, 60)};
-        LinearLayout b = new LinearLayout(this);
-        b.setOrientation(LinearLayout.VERTICAL);
-        b.setGravity(Gravity.CENTER_HORIZONTAL);
-        b.setPadding(U.dp(this, 20), U.dp(this, 20), U.dp(this, 20), U.dp(this, 8));
-        b.setBackground(U.round(U.CARD, U.STROKE, U.dp(this, 24)));
-        TextView ttl = U.txt(this, k == 5 ? "Last 1/3 of night offset" : P.N[k] + " extra offset", 17f, U.TXT, true);
-        ttl.setGravity(Gravity.CENTER);
-        b.addView(ttl);
-        TextView sum = U.txt(this, "", 13f, U.TXT_MUTED, false);
-        sum.setGravity(Gravity.CENTER);
-        Runnable show = () -> sum.setText("Rings " + (g + pick[0]) + (k == 5 ? " min before the last third" : " min before azaan") + (g > 0 ? " (" + g + " for all prayers + " + pick[0] + ")" : ""));
-        show.run();
-        b.addView(new U.Dial(this, pick[0], n -> { pick[0] = n; show.run(); }));
-        b.addView(sum);
-        android.app.Dialog dlg = new android.app.Dialog(this); // our own themed card, floating in the middle, not the grey system dialog
-        dlg.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
-        LinearLayout btns = new LinearLayout(this);
-        btns.setGravity(Gravity.END);
-        TextView no = U.txt(this, "Cancel", 14f, U.TXT_MUTED, true), yes = U.txt(this, "Set", 14f, U.ACCENT_TXT, true);
-        for (TextView t : new TextView[]{no, yes}) {
-            t.setPadding(U.dp(this, 16), U.dp(this, 12), U.dp(this, 16), U.dp(this, 12));
-            t.setBackground(U.ripple(this, 0, 0, 10));
-            btns.addView(t);
-        }
-        no.setOnClickListener(v -> { U.tap(v); dlg.dismiss(); });
-        yes.setOnClickListener(v -> { U.tap(v); sp(this).edit().putInt("azo" + k, pick[0]).apply(); after(this); dlg.dismiss(); });
-        b.addView(btns, new LinearLayout.LayoutParams(-1, -2));
-        dlg.setContentView(b);
-        dlg.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));
-        dlg.getWindow().setLayout(U.dp(this, 300), -2);
-        dlg.getWindow().setGravity(Gravity.CENTER);
-        dlg.show();
-    }
-
     LinearLayout iqBox() {
         LinearLayout b = new LinearLayout(this);
         b.setOrientation(LinearLayout.VERTICAL);
@@ -3639,18 +3470,12 @@ public class M extends Activity {
 
     void gates() {
         boolean d = on(this, "dnd", false);
-        en(leadRow, on(this, "np", true) || on(this, "l3r", false));
         en(dndbRow, d);
         en(dndaRow, d);
         if (sdRow != null) { en(sdRow, d); en(sdtRow, d && on(this, "sd", false)); }
         en(kaBtn, on(this, "ka", false));
         boolean clock = clockTimer(this);
         en(dtRow, clock);
-        en(ipRow, clock);
-        en(azSoundRow, !clock);   // Off lives in this row, so it must stay tappable while the reminder is off
-        en(riSoundRow, true);
-        en(rimRow, on(this, "ri", true));
-        en(azoBox, on(this, "az", true));
     }
 
     void updatePermBadges() {
