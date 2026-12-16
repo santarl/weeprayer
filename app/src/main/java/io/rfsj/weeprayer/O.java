@@ -308,6 +308,94 @@ final class O {
         update();
     }
 
+    private static final int TOP = 0, RIGHT = 1, BOTTOM = 2, LEFT = 3;
+
+    /** The screen edge the saved position is nearest to; the top until the notch is first moved. */
+    private static int edge(Context c, int[] s) {
+        if (!M.sp(c).contains("ovcx")) return TOP;
+        float x = M.val(c, "ovcx", 500, 0, 1000) / 1000f * s[0], y = M.val(c, "ovcy", 0, 0, 1000) / 1000f * s[1];
+        float[] d = {y, s[0] - x, s[1] - y, x};
+        int e = TOP;
+        for (int i = 1; i < 4; i++) if (d[i] < d[e]) e = i;
+        return e;
+    }
+
+    /** Height of a system bar, which app overlays are drawn under. */
+    private static int bar(Context c, String name) {
+        int id = c.getResources().getIdentifier(name, "dimen", "android");
+        return id > 0 ? c.getResources().getDimensionPixelSize(id) : 0;
+    }
+
+    /** Lays the view out as a notch on that edge, clear of the system bars so it can still be touched. */
+    private static void shape(LinearLayout r, int edge, boolean docked) {
+        Context c = r.getContext();
+        boolean wide = r.getChildCount() > 2, side = edge == LEFT || edge == RIGHT;
+        Rect n = docked ? notch(c) : null;
+        if (!wide) {
+            r.setOrientation(side ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+            r.setGravity(side ? Gravity.CENTER : Gravity.CENTER_VERTICAL);
+            dock(r, docked);
+            if (side) ((LinearLayout.LayoutParams) r.getChildAt(1).getLayoutParams()).leftMargin = 0;
+        } else r.setPadding(U.dp(c, 20), U.dp(c, 14), U.dp(c, 20), U.dp(c, 14));
+        int f = U.dp(c, 12);
+        r.setBackground(new Notch(edge, U.CARD, f, U.dp(c, 20)));
+        int pl = r.getPaddingLeft(), pt = r.getPaddingTop(), pr = r.getPaddingRight(), pb = r.getPaddingBottom();
+        if (edge == TOP) {
+            if (n == null) pt += bar(c, "status_bar_height");
+            else if (wide) pt = n.bottom + U.dp(c, 8);
+        }
+        if (edge == BOTTOM) pb += bar(c, "navigation_bar_height");
+        if (side) { pt += f; pb += f; } else { pl += f; pr += f; }
+        r.setPadding(pl, pt, pr, pb);
+    }
+
+    /** The floating form it takes while held. */
+    private static void lift(LinearLayout r) {
+        Context c = r.getContext();
+        if (r.getChildCount() == 2) {
+            r.setOrientation(LinearLayout.HORIZONTAL);
+            dock(r, false);
+        } else r.setPadding(U.dp(c, 20), U.dp(c, 14), U.dp(c, 20), U.dp(c, 14));
+        r.setBackground(U.round(U.CARD, U.STROKE, U.dp(c, 99)));
+        r.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
+    }
+
+    /** A tab that grows out of a screen edge: flared shoulders where it meets the edge, round corners away from it. */
+    private static final class Notch extends android.graphics.drawable.Drawable {
+        private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final int edge, f, r;
+
+        Notch(int edge, int color, int flare, int radius) { this.edge = edge; f = flare; r = radius; paint.setColor(color); }
+
+        @Override
+        public void draw(android.graphics.Canvas canvas) {
+            float w = getBounds().width(), h = getBounds().height();
+            boolean side = edge == LEFT || edge == RIGHT;
+            float len = side ? h : w, deep = side ? w : h;          // along the edge, and out from it
+            float k = Math.max(0, Math.min(r, Math.min(deep - f, len / 2 - f)));
+            android.graphics.Path p = new android.graphics.Path();   // drawn as for the top edge, then turned
+            p.moveTo(0, 0);
+            p.quadTo(f, 0, f, Math.min(f, deep - k));
+            p.lineTo(f, deep - k);
+            p.quadTo(f, deep, f + k, deep);
+            p.lineTo(len - f - k, deep);
+            p.quadTo(len - f, deep, len - f, deep - k);
+            p.lineTo(len - f, Math.min(f, deep - k));
+            p.quadTo(len - f, 0, len, 0);
+            p.close();
+            android.graphics.Matrix m = new android.graphics.Matrix();
+            if (edge == BOTTOM) m.setValues(new float[]{1, 0, 0, 0, -1, h, 0, 0, 1});
+            else if (edge == LEFT) m.setValues(new float[]{0, 1, 0, 1, 0, 0, 0, 0, 1});
+            else if (edge == RIGHT) m.setValues(new float[]{0, -1, w, 1, 0, 0, 0, 0, 1});
+            p.transform(m);
+            canvas.drawPath(p, paint);
+        }
+
+        @Override public void setAlpha(int a) { paint.setAlpha(a); }
+        @Override public void setColorFilter(android.graphics.ColorFilter cf) { paint.setColorFilter(cf); }
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+    }
+
     private static boolean dragging;        // the pill is following a finger; the tick leaves it where it is
 
     /** Tap expands or collapses; hold, then drag, moves the pill. */
@@ -318,6 +406,13 @@ final class O {
         Runnable hold = () -> {
             if (v != pill) return;
             dragging = true;
+            lift((LinearLayout) pill);
+            WindowManager.LayoutParams at = (WindowManager.LayoutParams) pill.getLayoutParams();
+            at.x = Math.round(from[0]) - pill.getMeasuredWidth() / 2;
+            at.y = Math.round(from[1]) - pill.getMeasuredHeight() / 2;
+            from[2] = at.x;
+            from[3] = at.y;
+            wm.updateViewLayout(pill, at);
             pill.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
             pill.animate().scaleX(1.08f).scaleY(1.08f).setDuration(120);
         };
@@ -356,23 +451,26 @@ final class O {
         });
     }
 
-    /** Saves where the pill was let go, in the keys the position editor uses. Near its default place it docks again. */
+    /** Melds into the edge nearest to where it was let go, saved in the keys the position editor uses. */
     private static void settle(WindowManager.LayoutParams lp) {
         Context c = v.getContext();
         int[] s = screen(c);
         Rect n = notch(c);
-        int id = c.getResources().getIdentifier("status_bar_height", "dimen", "android");
-        int homeY = n != null ? 0 : (id > 0 ? c.getResources().getDimensionPixelSize(id) : 0) + U.dp(c, 4);
-        int mid = lp.x + v.getWidth() / 2, snap = U.dp(c, 32);
-        if (Math.abs(mid - (n != null ? n.centerX() : s[0] / 2)) < snap && Math.abs(lp.y - homeY) < snap) {
+        int w = v.getWidth(), ht = v.getHeight(), mx = lp.x + w / 2, my = lp.y + ht / 2;
+        int[] d = {my, s[0] - mx, s[1] - my, mx};
+        int e = TOP;
+        for (int i = 1; i < 4; i++) if (d[i] < d[e]) e = i;
+        if (e == TOP && Math.abs(mx - (n != null ? n.centerX() : s[0] / 2)) < U.dp(c, 32)) {
             M.sp(c).edit().remove("ovcx").remove("ovcy").apply();
         } else {
-            if (!open) dock(v, false);          // measure it without the cutout gap, keeping its middle under the finger
-            v.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
-            int w = s[0] - v.getMeasuredWidth(), ht = s[1] - v.getMeasuredHeight();
-            int x = Math.max(0, Math.min(w, mid - v.getMeasuredWidth() / 2));
-            M.sp(c).edit().putInt("ovcx", w > 0 ? Math.round(1000f * x / w) : 500)
-                    .putInt("ovcy", ht > 0 ? Math.round(1000f * Math.min(ht, lp.y) / ht) : 0).apply();
+            // along the edge stays just short of 0 and 1000, so a corner never changes which edge it is
+            int fx = s[0] > w ? Math.max(1, Math.min(999, Math.round(1000f * lp.x / (s[0] - w)))) : 500;
+            int fy = s[1] > ht ? Math.max(1, Math.min(999, Math.round(1000f * lp.y / (s[1] - ht)))) : 500;
+            if (e == TOP) fy = 0;
+            if (e == BOTTOM) fy = 1000;
+            if (e == LEFT) fx = 0;
+            if (e == RIGHT) fx = 1000;
+            M.sp(c).edit().putInt("ovcx", fx).putInt("ovcy", fy).apply();
         }
         update();
     }
@@ -385,10 +483,9 @@ final class O {
         int[] s = screen(c);
         String time = P.leftClock(up ? left : left + 999);
         if (compact) {
-            boolean docked = !M.sp(c).contains("ovcx");     // never moved in the editor
-            if (!open) { fill(v, shortName, time); dock(v, docked); }
-            Rect n = docked ? notch(c) : null;
-            if (open) v.setPadding(v.getPaddingLeft(), n != null ? n.bottom + U.dp(c, 8) : U.dp(c, 14), v.getPaddingRight(), U.dp(c, 14));
+            boolean docked = !M.sp(c).contains("ovcx");     // still in its default place
+            fill(v, open ? label : shortName, time);
+            if (!dragging) shape(v, edge(c, s), docked);
             fill(v, open ? label : shortName, time);
         } else fit(v, label, time, M.val(c, "ovs", 48, 10, 1000), s[0], s[1]);
         WindowManager.LayoutParams lp = (WindowManager.LayoutParams) v.getLayoutParams();
@@ -396,11 +493,14 @@ final class O {
             String kx = compact ? "ovcx" : "ovx", ky = compact ? "ovcy" : "ovy";
             lp.x = Math.round((s[0] - v.getMeasuredWidth()) * M.val(c, kx, 500, 0, 1000) / 1000f);
             lp.y = Math.round((s[1] - v.getMeasuredHeight()) * M.val(c, ky, 100, 0, 1000) / 1000f);
-            if (compact && !M.sp(c).contains("ovcx")) {       // default: around the cutout, else just under the top
+            if (compact) {                  // flush with its edge; by default at the top, around the cutout
+                int e = edge(c, s);
+                if (e == TOP) lp.y = 0;
+                if (e == BOTTOM) lp.y = s[1] - v.getMeasuredHeight();
+                if (e == LEFT) lp.x = 0;
+                if (e == RIGHT) lp.x = s[0] - v.getMeasuredWidth();
                 Rect n = notch(c);
-                if (n != null) lp.x = n.centerX() - v.getMeasuredWidth() / 2;
-                int id = c.getResources().getIdentifier("status_bar_height", "dimen", "android");
-                lp.y = n != null ? 0 : (id > 0 ? c.getResources().getDimensionPixelSize(id) : 0) + U.dp(c, 4);
+                if (!M.sp(c).contains("ovcx") && n != null) lp.x = n.centerX() - v.getMeasuredWidth() / 2;
             }
             try { wm.updateViewLayout(v, lp); } catch (Exception ignored) {}
         }
