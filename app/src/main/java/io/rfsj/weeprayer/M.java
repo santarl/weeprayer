@@ -1889,7 +1889,7 @@ public class M extends Activity {
         for (int j = 0; j < 6; j++) if (j != k && !Q.get(this, j).isEmpty()) from.add(j);
         if (from.isEmpty()) return;
         if (copyK != k) {
-            TextView c = U.pill(this, "Copy from", U.CARD, col(k), U.TXT, 12.5f);
+            TextView c = U.pill(this, "Copy from\u2026", col(k), col(k), U.CARD, 12.5f);
             c.setOnClickListener(v -> { U.tap(v); copyK = k; fillPills(fl, k); });
             fl.addView(c);
             return;
