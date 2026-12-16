@@ -34,9 +34,6 @@ import android.text.Editable;
 import android.text.InputType;
 import android.text.TextWatcher;
 import android.util.TypedValue;
-import android.animation.Animator;
-import android.animation.AnimatorListenerAdapter;
-import android.animation.ValueAnimator;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.VelocityTracker;
@@ -115,13 +112,6 @@ public class M extends Activity {
     VelocityTracker vt;                     // follows the finger while a sideways drag is tracked
     float dragX, dragY;                     // where the drag started
     boolean dragging;                       // the screen is following the finger
-    boolean upDrag;                         // a swipe up from Home is following the finger
-    BitmapDrawable upSnap;                  // Reminders as it will show, parked below Home during that swipe
-    ValueAnimator upAnim;
-    final ArrayList<View> upHome = new ArrayList<>(), upFly = new ArrayList<>();   // Home's name/time/bell views and the copies that fly
-    float[] upXY = new float[0];            // per flying view: from x, y and to x, y
-    View[] remEl = new View[18];            // Reminders' name, time and bell of each row
-    TextView l3Name;
     boolean upTried, remHome;               // upTried: this touch already got the friend-location toast; remHome: Reminders was opened from Home
     boolean swiping;                        // a slide between locations is running
     BitmapDrawable pvSnap;                  // the other location's screen, parked beside this one while dragging
@@ -935,18 +925,6 @@ public class M extends Activity {
         if (vt == null) return super.dispatchTouchEvent(ev);
         vt.addMovement(ev);
         float dx = ev.getX() - dragX, dy = ev.getY() - dragY;
-        if (upDrag) {                                       // Reminders is coming up with the finger
-            if (a == MotionEvent.ACTION_MOVE) applyUp(Math.max(0f, Math.min(1f, -dy / (upHost().getHeight() * 0.35f))));
-            else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
-                vt.computeCurrentVelocity(1000);
-                float p = Math.max(0f, Math.min(1f, -dy / (upHost().getHeight() * 0.35f)));
-                boolean open = a == MotionEvent.ACTION_UP && (p > 0.5f || (vt.getYVelocity() < -800 && p > 0.1f));
-                vt.recycle();
-                vt = null;
-                finishUp(p, open);
-            }
-            return true;
-        }
         if (!dragging) {
             int slop = ViewConfiguration.get(this).getScaledTouchSlop();
             if (a == MotionEvent.ACTION_MOVE && Math.abs(dx) > slop && Math.abs(dx) > 2 * Math.abs(dy) && !(inMenu && dx > 0)) {
@@ -1078,13 +1056,10 @@ public class M extends Activity {
         showMenu(!remHome);
     }
 
-    ViewGroup upHost() { return (ViewGroup) mainSv.getParent(); }
-
     /**
      * Swipe up on Home opens Reminders, only when the list cannot scroll (a scrollable list keeps its own swipe) and
-     * only for your own location: a friend's location gets a toast. Returns true if it took the gesture. Reminders
-     * is drawn into a bitmap and fades in as Home fades out and slides up; each prayer's name, time and bell fly
-     * from their place on Home to their place on Reminders. Released past a third it opens, otherwise it eases back.
+     * only for your own location: a friend's location gets a toast. Home slides up and fades while Reminders fades in
+     * from below. Returns true if it took the gesture.
      */
     boolean upToRem(MotionEvent ev) {
         if (inMenu || mainSv.canScrollVertically(1) || mainSv.canScrollVertically(-1)) return false;
@@ -1097,123 +1072,21 @@ public class M extends Activity {
         c.setAction(MotionEvent.ACTION_CANCEL);
         super.dispatchTouchEvent(c);
         c.recycle();
-        dragY = ev.getY();
-        ViewGroup host = upHost();
-        int w = mainSv.getWidth(), h = host.getHeight();
-        View r = buildRem();
-        r.setPadding(mainV.getPaddingLeft(), mainV.getPaddingTop(), mainV.getPaddingRight(), mainV.getPaddingBottom());
-        r.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
-        r.layout(0, 0, w, h);
-        View[][] home = new View[6][];
-        for (int k = 0; k < 6; k++) home[k] = k < 5 ? new View[]{pNames[k], pAzaan[k], pBells[k]} : new View[]{l3Name, l3Time, l3Bell};
-        upXY = new float[18 * 4];
-        for (int i = 0; i < 18; i++) {
-            View hv = home[i / 3][i % 3], rv = remEl[i];
-            if (hv == null || rv == null || !hv.isShown() || hv.getWidth() == 0) continue;
-            int[] p0 = at(hv, host), p1 = at(rv, r);
-            upXY[upFly.size() * 4] = p0[0];
-            upXY[upFly.size() * 4 + 1] = p0[1];
-            upXY[upFly.size() * 4 + 2] = p1[0];
-            upXY[upFly.size() * 4 + 3] = p1[1];
-            upHome.add(hv);
-            upFly.add(dup(hv));
-            rv.setVisibility(View.INVISIBLE);               // the copy stands in for it until Reminders is real
-        }
-        upSnap = snapOf(r, w, h);
-        host.getOverlay().add(upSnap);
-        for (View f : upFly) {
-            f.measure(View.MeasureSpec.makeMeasureSpec(f.getLayoutParams().width, View.MeasureSpec.EXACTLY),
-                    View.MeasureSpec.makeMeasureSpec(f.getLayoutParams().height, View.MeasureSpec.EXACTLY));
-            f.layout(0, 0, f.getMeasuredWidth(), f.getMeasuredHeight());
-            host.getOverlay().add(f);
-        }
-        for (View hv : upHome) hv.setAlpha(0f);
-        upDrag = true;
-        applyUp(0f);
-        return true;
-    }
-
-    /** Where v sits inside root (an ancestor of it, nothing scrolled). */
-    static int[] at(View v, View root) {
-        int x = 0, y = 0;
-        for (View p = v; p != root; p = (View) p.getParent()) {
-            x += p.getLeft();
-            y += p.getTop();
-        }
-        return new int[]{x, y};
-    }
-
-    /** A copy of a Home name, time or bell that looks the same, at the same size. */
-    View dup(View h) {
-        View c;
-        if (h instanceof TextView) {
-            TextView t = (TextView) h, n = new TextView(this);
-            n.setText(t.getText());
-            n.setTextSize(TypedValue.COMPLEX_UNIT_PX, t.getTextSize());
-            n.setTextColor(t.getCurrentTextColor());
-            n.setTypeface(t.getTypeface());
-            n.setGravity(t.getGravity());
-            c = n;
-        } else {
-            ImageView i = (ImageView) h, n = new ImageView(this);
-            if (i.getDrawable() != null) n.setImageDrawable(i.getDrawable().getConstantState().newDrawable());
-            n.setColorFilter(i.getColorFilter());
-            n.setPadding(i.getPaddingLeft(), i.getPaddingTop(), i.getPaddingRight(), i.getPaddingBottom());
-            c = n;
-        }
-        c.setLayoutParams(new LinearLayout.LayoutParams(h.getWidth(), h.getHeight()));
-        return c;
-    }
-
-    /** Draws the swipe at progress p (0: Home, 1: Reminders). */
-    void applyUp(float p) {
-        ViewGroup host = upHost();
-        int w = mainSv.getWidth(), h = host.getHeight(), d = h / 8, top = Math.round((1 - p) * d);
-        mainSv.setAlpha(1 - p);
-        mainSv.setTranslationY(-p * d);
-        upSnap.setAlpha(Math.round(255 * p));
-        upSnap.setBounds(0, top, w, top + h);
-        for (int i = 0; i < upFly.size(); i++) {
-            upFly.get(i).setTranslationX(upXY[i * 4] + (upXY[i * 4 + 2] - upXY[i * 4]) * p);
-            upFly.get(i).setTranslationY(upXY[i * 4 + 1] + (upXY[i * 4 + 3] - upXY[i * 4 + 1]) * p);
-        }
-        host.invalidate();
-    }
-
-    /** Lets go: eases to Reminders (open) or back to Home, then swaps in the real screen. */
-    void finishUp(float p, boolean open) {
+        vt.recycle();
+        vt = null;
+        final float d = mainSv.getHeight() / 8f;
         swiping = true;
-        upAnim = ValueAnimator.ofFloat(p, open ? 1f : 0f);
-        upAnim.setDuration(open ? 150 : 120);
-        upAnim.addUpdateListener(a -> applyUp((float) a.getAnimatedValue()));
-        upAnim.addListener(new AnimatorListenerAdapter() {
-            @Override public void onAnimationEnd(Animator a) {
-                upAnim = null;
-                swiping = false;
-                endUp();
-                if (open) {
-                    remHome = true;
-                    showRem(true);
-                }
-            }
-        });
-        upAnim.start();
-    }
-
-    /** Takes the parked Reminders and the flying copies away and puts Home back as it was. */
-    void endUp() {
-        if (!upDrag) return;
-        upDrag = false;
-        ViewGroup host = upHost();
-        host.getOverlay().remove(upSnap);
-        upSnap.getBitmap().recycle();
-        upSnap = null;
-        for (View f : upFly) host.getOverlay().remove(f);
-        for (View hv : upHome) hv.setAlpha(1f);
-        upFly.clear();
-        upHome.clear();
-        mainSv.setAlpha(1f);
-        mainSv.setTranslationY(0f);
+        mainSv.animate().translationY(-d).alpha(0f).setDuration(150).withEndAction(() -> {
+            mainSv.setTranslationY(0f);
+            mainSv.setAlpha(1f);
+            swiping = false;
+            remHome = true;
+            showRem(true);
+            remV.setAlpha(0f);
+            remV.setTranslationY(d);
+            remV.animate().alpha(1f).translationY(0f).setDuration(150).start();
+        }).start();
+        return true;
     }
 
     View buildRem() {
@@ -1245,36 +1118,12 @@ public class M extends Activity {
         LinearLayout card = U.card(this);
         for (int k = 0; k < 6; k++) {
             if (k > 0) card.addView(U.divider(this));
-            LinearLayout blk = new LinearLayout(this);
-            blk.setOrientation(LinearLayout.VERTICAL);
-            // the header has the same bar and padding as a Home row, so the name, time and bell can fly into place
             LinearLayout row = new LinearLayout(this);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(U.dp(this, 10), U.dp(this, 11), U.dp(this, 12), U.dp(this, 11));
-            View bar = new View(this);
-            bar.setBackground(U.round(COL[k], 0, U.dp(this, 3)));
-            LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(U.dp(this, 4), U.dp(this, 30));
-            bLp.rightMargin = U.dp(this, 12);
-            row.addView(bar, bLp);
-            View[] hv = k < 5 ? new View[]{pNames[k], pAzaan[k], pBells[k]} : new View[]{l3Name, l3Time, l3Bell};
-            LinearLayout nameWrap = new LinearLayout(this);
-            nameWrap.setGravity(Gravity.CENTER_VERTICAL);
-            for (int j = 0; j < 3; j++) {
-                View e = hv[j] != null ? dup(hv[j]) : U.txt(this, j == 0 ? (k == 5 ? "Last 1/3 of Night" : P.N[k]) : "", 16f, U.TXT, false);
-                if (e.getLayoutParams().width <= 0) e.setLayoutParams(new LinearLayout.LayoutParams(-2, -2));   // not laid out on Home: wrap
-                remEl[k * 3 + j] = e;
-                if (j == 0) nameWrap.addView(e);
-                else {
-                    if (j == 1) row.addView(nameWrap, new LinearLayout.LayoutParams(0, -2, 1));
-                    row.addView(e);
-                }
-            }
-            blk.addView(row);
-            LinearLayout pills = new LinearLayout(this);
-            pills.setPadding(U.dp(this, 26), 0, U.dp(this, 12), U.dp(this, 12));
-            pills.addView(U.pill(this, "+", U.CARD, COL[k], U.TXT, 14f));   // add button area, no behaviour yet
-            blk.addView(pills);
-            card.addView(blk);
+            row.setPadding(U.dp(this, 16), U.dp(this, 14), U.dp(this, 16), U.dp(this, 14));
+            row.addView(U.txt(this, k == 5 ? "Last 1/3 of Night" : P.N[k], 16f, U.TXT, false), new LinearLayout.LayoutParams(0, -2, 1));
+            row.addView(U.pill(this, "+", U.CARD, COL[k], U.TXT, 14f));   // add button area, no behaviour yet
+            card.addView(row);
         }
         f.addView(card);
         ScrollView sv = new ScrollView(this);
@@ -1561,8 +1410,7 @@ public class M extends Activity {
         LinearLayout.LayoutParams l3bLp = new LinearLayout.LayoutParams(U.dp(this, 4), U.dp(this, 30));
         l3bLp.rightMargin = U.dp(this, 12);
         l3Row.addView(l3Bar, l3bLp);
-        l3Name = U.txt(this, "Last 1/3 of Night", 16f, U.TXT, false);
-        l3Row.addView(l3Name, new LinearLayout.LayoutParams(0, -2, 1));
+        l3Row.addView(U.txt(this, "Last 1/3 of Night", 16f, U.TXT, false), new LinearLayout.LayoutParams(0, -2, 1));
 
         LinearLayout l3Col = new LinearLayout(this);
         l3Col.setOrientation(LinearLayout.VERTICAL);
@@ -1982,12 +1830,6 @@ public class M extends Activity {
             vt.recycle();
             vt = null;
         }
-        if (upAnim != null) {
-            upAnim.removeAllListeners();
-            upAnim.cancel();
-            upAnim = null;
-        }
-        endUp();
         if (cur() == null) return;
         cur().animate().cancel();
         endPeek();
