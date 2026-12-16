@@ -935,7 +935,8 @@ public class M extends Activity {
     @Override public boolean dispatchTouchEvent(MotionEvent ev) {
         int a = ev.getActionMasked();
         if (a == MotionEvent.ACTION_DOWN) {
-            outsideDown = openK >= 0 && expP == 1f && !inConf && !inMenu && !hitOpen(ev);
+            outsideDown = !inConf && !inMenu && (expP == 1f ? openK >= 0 && !hitOpen(ev, openK)
+                    : expP == 0f && homeK >= 0 && !hitOpen(ev, homeK));
             downX = ev.getRawX();
             downY = ev.getRawY();
         }
@@ -946,7 +947,10 @@ public class M extends Activity {
         }
         if (a == MotionEvent.ACTION_UP && outsideDown) {
             int slop = ViewConfiguration.get(this).getScaledTouchSlop();
-            if (Math.abs(ev.getRawX() - downX) < slop && Math.abs(ev.getRawY() - downY) < slop) setOpen(-1);
+            if (Math.abs(ev.getRawX() - downX) < slop && Math.abs(ev.getRawY() - downY) < slop) {
+                if (expP == 1f) setOpen(-1);
+                else homeShut(true);
+            }
         }
         if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) outsideDown = false;
         return r;
@@ -1033,6 +1037,7 @@ public class M extends Activity {
     @Override protected void onPause() {
         super.onPause();
         O.front(false);
+        homeShut(false);
         viewIdx = -1;   // come back to your own location
         stopSwipeAnim();
         mainV.removeCallbacks(tick);
@@ -1043,6 +1048,7 @@ public class M extends Activity {
         if (inConf) showConfig(false);
         else if (inMenu) showMenu(false);
         else if (expP > 0f && !swiping) finishExp(expP, false);
+        else if (homeK >= 0 && expP == 0f) homeShut(true);
         else super.onBackPressed();
     }
 
@@ -1757,6 +1763,9 @@ public class M extends Activity {
 
     /** The prayer whose pills are all showing (the others show glyphs), or -1. */
     int openK = -1;
+    int homeK = -1;                         // the Home row showing its count pills, or -1
+    int pendingK = -1;                      // the prayer to open fully once the table has expanded
+    ValueAnimator homeAnim;
     boolean outsideDown;                    // this touch began outside the open prayer
     float downX, downY;
     static final int[] GLYPH = {R.drawable.ic_bell, R.drawable.ic_alarm, R.drawable.ic_overlay, R.drawable.ic_timer};
@@ -1770,8 +1779,8 @@ public class M extends Activity {
     }
 
     /** True if the touch is on the open prayer's row or its pills. */
-    boolean hitOpen(MotionEvent e) {
-        for (View v : openK == 5 ? new View[]{l3Row, pBox[5]} : new View[]{pRows[openK]}) {
+    boolean hitOpen(MotionEvent e, int k) {
+        for (View v : k == 5 ? new View[]{l3Row, pBox[5]} : new View[]{pRows[k]}) {
             int[] xy = new int[2];
             v.getLocationOnScreen(xy);
             if (e.getRawX() >= xy[0] && e.getRawX() < xy[0] + v.getWidth() && e.getRawY() >= xy[1] && e.getRawY() < xy[1] + v.getHeight()) return true;
@@ -1792,6 +1801,20 @@ public class M extends Activity {
         for (int i = 0; i < all.size(); i++) {
             n[all.get(i).type]++;
             if (all.get(i).off) offN[all.get(i).type]++;
+        }
+        if (k == homeK) {                   // on Home: no controls, any pill leads to the table
+            for (int t = 0; t < 4; t++) {
+                if (n[t] == 0) continue;
+                TextView g = glyph(k, t, n[t], offN[t] == n[t]);
+                g.setOnClickListener(v -> { U.tap(v); toTable(k); });
+                fl.addView(g);
+            }
+            if (all.isEmpty()) {
+                TextView a = U.pill(this, "+ Add", col(k), col(k), U.CARD, 12.5f);
+                a.setOnClickListener(v -> { U.tap(v); toTable(k); });
+                fl.addView(a);
+            }
+            return;
         }
         for (int i = 0; i < all.size(); i++) {
             if (!open) break;
@@ -1986,10 +2009,63 @@ public class M extends Activity {
     void tapRow(int k) {
         if (expP == 1f) setOpen(openK == k ? -1 : k);
         else if (expP == 0f && !swiping && viewIdx() == actIdx()) {
-            expBegin();
-            setOpen(k);
-            finishExp(0f, true);
+            if (homeK == k) homeShut(true);
+            else homeOpen(k);
         }
+    }
+
+    /** Grows prayer k's count pills under its Home row, for looking only; one row at a time. */
+    void homeOpen(int k) {
+        homeShut(false);
+        homeK = k;
+        fillPills(flowOf(k), k);
+        U.Grow g = pBox[k];
+        g.extra = 0;
+        g.setP(0f);
+        g.setVisibility(View.VISIBLE);
+        U.Fit fit = ((U.FitScroll) mainSv).fit;
+        fit.free = true;                    // Home scrolls rather than shrinking to make room
+        fit.requestLayout();
+        homeSlide(g, 0f, 1f, () -> g.requestRectangleOnScreen(new android.graphics.Rect(0, 0, g.getWidth(), g.getHeight())));
+    }
+
+    void homeShut(boolean animate) {
+        if (homeAnim != null) homeAnim.end();
+        if (homeK < 0 || expP != 0f) return;
+        final int k = homeK;
+        U.Grow g = pBox[k];
+        Runnable done = () -> {
+            homeK = -1;
+            g.setVisibility(View.GONE);
+            fillPills(flowOf(k), k);
+            U.Fit fit = ((U.FitScroll) mainSv).fit;
+            fit.free = false;
+            fit.requestLayout();
+        };
+        if (animate) homeSlide(g, 1f, 0f, done);
+        else done.run();
+    }
+
+    void homeSlide(U.Grow g, float from, float to, Runnable then) {
+        homeAnim = ValueAnimator.ofFloat(from, to);
+        homeAnim.setDuration(150);
+        homeAnim.setInterpolator(new DecelerateInterpolator());
+        homeAnim.addUpdateListener(a -> g.setP((float) a.getAnimatedValue()));
+        homeAnim.addListener(new AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(Animator a) {
+                homeAnim = null;
+                then.run();
+            }
+        });
+        homeAnim.start();
+    }
+
+    /** From a Home pill: expands the table, then opens that prayer in full. */
+    void toTable(int k) {
+        if (expP != 0f || swiping) return;
+        expBegin();
+        pendingK = k;
+        finishExp(0f, true);
     }
 
     String rowName(int k) { return k == 5 ? "Last third" : pNames[k].getText().toString(); }
@@ -2216,6 +2292,7 @@ public class M extends Activity {
 
     /** Gets Home ready to grow: shows the pill areas, works out how far to scroll and how much room Home needs for it. */
     void expBegin() {
+        if (homeAnim != null) homeAnim.end();
         U.Fit fit = ((U.FitScroll) mainSv).fit;
         View content = fit.getChildAt(0);
         int w = schedCard.getWidth() - schedCard.getPaddingLeft() - schedCard.getPaddingRight(), sum = 0;
@@ -2225,6 +2302,7 @@ public class M extends Activity {
             pBox[k].extra = 0;
             if (vis) sum += pBox[k].full(w);
         }
+        if (homeK >= 0) sum -= pBox[homeK].getHeight();    // already part of the card's height
         int vis = 0, vh0 = mainSv.getHeight() - mainSv.getPaddingTop() - mainSv.getPaddingBottom();
         for (U.Grow g : pBox) if (g.getVisibility() == View.VISIBLE) vis++;
         int spare = vh0 - U.dp(this, 14) - (schedCard.getHeight() + sum);   // the table fills the screen: the spare room goes to the pill areas
@@ -2243,7 +2321,14 @@ public class M extends Activity {
     /** Draws the table at progress p (0: Home, 1: expanded). */
     void applyExp(float p) {
         expP = p;
-        for (U.Grow g : pBox) g.setP(p);
+        for (int k = 0; k < 6; k++) {
+            U.Grow g = pBox[k];
+            if (k != homeK) { g.setP(p); continue; }
+            int h = g.getChildAt(0).getMeasuredHeight();        // open on Home: only its share of spare room grows
+            float at0 = h + g.extra > 0 ? h / (float) (h + g.extra) : 0f;
+            g.setP(at0 + (1 - at0) * p);
+            g.getChildAt(0).setAlpha(1f);
+        }
         exFill.setP(p);
         mainSv.scrollTo(0, Math.round(p * expPivot));
     }
@@ -2270,7 +2355,15 @@ public class M extends Activity {
     void settleExp(boolean open) {
         expDrag = false;
         applyExp(open ? 1f : 0f);
+        if (homeK >= 0) {                   // Home's open row ends here: the table has its own, and Home returns closed
+            int k = homeK;
+            homeK = -1;
+            fillPills(flowOf(k), k);
+        }
+        int then = pendingK;
+        pendingK = -1;
         if (open) {
+            if (then >= 0) setOpen(then);
             mainSv.post(() -> { if (expP == 1f) mainSv.scrollTo(0, Math.round(expPivot)); });   // after the table has been laid out at full size
             return;
         }
@@ -2400,6 +2493,7 @@ public class M extends Activity {
      * explicit zones: P.Z (which the alarms use) is never changed, and no pref, alarm or widget is touched.
      */
     void drawOther() {
+        homeShut(false);
         schedTitle.setText("TODAY'S TIMETABLE");
         int vi = viewIdx(), me = actIdx();
         ZoneId z = ZoneId.of(LOC_ZONE[vi]);
@@ -2549,6 +2643,7 @@ public class M extends Activity {
 
     /** Shows or hides the last-third row and the line above it. */
     void l3Show(boolean v) {
+        if (!v && homeK == 5) homeShut(false);
         l3Row.setVisibility(v ? View.VISIBLE : View.GONE);
         l3Divider.setVisibility(v ? View.VISIBLE : View.GONE);
         if (expP > 0f && pBox[5] != null) pBox[5].setVisibility(v ? View.VISIBLE : View.GONE);
