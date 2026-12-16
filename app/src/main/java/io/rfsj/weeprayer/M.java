@@ -2323,7 +2323,15 @@ public class M extends Activity {
         expP = p;
         for (int k = 0; k < 6; k++) {
             U.Grow g = pBox[k];
-            if (k != homeK) { g.setP(p); continue; }
+            if (k != homeK) {
+                g.setP(p);
+                U.Flow fl = flowOf(k);              // the pills slide in from the left, one after another
+                for (int i = 0; i < fl.getChildCount(); i++) {
+                    float q = Math.max(0f, Math.min(1f, p * 1.5f - 0.12f * Math.min(i, 6)));
+                    fl.getChildAt(i).setTranslationX(-(1 - q) * U.dp(this, 28));
+                }
+                continue;
+            }
             int h = g.getChildAt(0).getMeasuredHeight();        // open on Home: only its share of spare room grows
             float at0 = h + g.extra > 0 ? h / (float) (h + g.extra) : 0f;
             g.setP(at0 + (1 - at0) * p);
