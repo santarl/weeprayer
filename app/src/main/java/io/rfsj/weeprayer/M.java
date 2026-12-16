@@ -141,6 +141,7 @@ public class M extends Activity {
     LinearLayout[] pRows = new LinearLayout[5];
     View[] pBars = new View[5];
     final LinearLayout[] rowGlyphs = new LinearLayout[6];  // reminder types on each Home row (5: last third)
+    int nextK = -1;                                         // the highlighted row: the only one with full glyphs
     TextView[] pNames = new TextView[5], pTags = new TextView[5], pAzaan = new TextView[5], pIqamah = new TextView[5];
     View tomorrowDivider;
     LinearLayout tomorrowRow;
@@ -1623,6 +1624,7 @@ public class M extends Activity {
                 heroProgTrack.post(this::draw);
             }
 
+            int upcoming = -1;
             for (int i = 0; i < 5; i++) {
                 long pMs = P.at(td, tr[i + 1]);
                 boolean isNext = (!afterIshaToday || roll) && (i == (roll ? 0 : nx));
@@ -1632,6 +1634,7 @@ public class M extends Activity {
                 boolean focus = (ph.iqamah ? isNowWin : isNext) || (hl == i && now < hlUntil);   // hl: shown by a long press on its bell
                 pRows[i].setBackground(focus ? U.round(U.CARD_HI, U.blend(U.STROKE, col(i), 0.35f), U.dp(this, 14)) : null);
                 pRows[i].setAlpha(passed ? 0.48f : 1f);
+                if (ph.iqamah ? isNowWin : isNext) upcoming = i;
 
                 pNames[i].setText(P.name(i, td));
                 pNames[i].setTextColor(U.TXT);
@@ -1656,6 +1659,10 @@ public class M extends Activity {
                 boolean rowIq = on(this, "tiq", false); // off by default: the big card already shows iqamah
                 pIqamah[i].setText(rowIq ? "Iqamah " + fmt(this, P.addMinutesHm(tr[i + 1], iq(this, i))) : "");
                 pIqamah[i].setVisibility(rowIq ? View.VISIBLE : View.GONE);
+            }
+            if (upcoming != nextK) {
+                nextK = upcoming;
+                for (int k = 0; k < 6; k++) styleRowGlyphs(k, expP);
             }
 
             boolean showTom = afterIshaToday && tom != null && !roll;
@@ -1927,7 +1934,10 @@ public class M extends Activity {
         return g;
     }
 
-    /** The glyphs on prayer k's Home row: one for each reminder type it has. */
+    /**
+     * Prayer k's Home row: a column for each reminder type any prayer has, so the columns line up. A type this prayer
+     * lacks leaves its column blank. Only the next prayer shows icons; the others show a dot in each place.
+     */
     void paintRowGlyphs(int k) {
         rowGlyphs[k].removeAllViews();
         int[] n = new int[4], offN = new int[4];
@@ -1935,16 +1945,46 @@ public class M extends Activity {
             n[q.type]++;
             if (q.off) offN[q.type]++;
         }
+        boolean[] used = new boolean[4];
+        for (int j = 0; j < 6; j++)
+            for (Q q : Q.get(this, j)) used[q.type] = true;
         int left = 0;
-        for (int t = 0; t < 4; t++) if (n[t] > 0) left++;
+        for (int t = 0; t < 4; t++) if (used[t]) left++;
+        int pill = 0;                                           // this type's place in the pill area
         for (int t = 0; t < 4; t++) {
-            if (n[t] == 0) continue;
+            if (!used[t]) continue;
             TextView g = glyph(k, t, 1, offN[t] == n[t]);       // no count on Home; it arrives with the pill
             g.setContentDescription(Q.TYPE[t] + (n[t] > 1 ? " x" + n[t] : ""));
             g.getBackground().setAlpha(0);                      // a bare glyph; moveGlyphs fades the pill in as the table expands
+            if (n[t] == 0) g.setVisibility(View.INVISIBLE);
+            else {
+                g.setTag(pill++);
+                android.graphics.drawable.GradientDrawable dot = new android.graphics.drawable.GradientDrawable();
+                dot.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+                dot.setColor(U.TXT);
+                android.graphics.drawable.LayerDrawable both = new android.graphics.drawable.LayerDrawable(
+                        new android.graphics.drawable.Drawable[]{g.getCompoundDrawablesRelative()[0],
+                                new android.graphics.drawable.InsetDrawable(dot, U.dp(this, 6))});
+                both.setBounds(0, 0, U.dp(this, 16), U.dp(this, 16));
+                g.setCompoundDrawablesRelative(both, null, null, null);
+            }
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
             lp.rightMargin = --left > 0 ? -U.dp(this, 6) : 0;   // the pill padding overlaps, so the bare glyphs sit close together
             rowGlyphs[k].addView(g, lp);
+        }
+        styleRowGlyphs(k, expP);
+    }
+
+    /** Icon or faded dot on prayer k's row; a dot turns into its icon as the table expands (p from 0 to 1). */
+    void styleRowGlyphs(int k, float p) {
+        float icon = k == nextK ? 1 : p;
+        for (int i = 0; i < rowGlyphs[k].getChildCount(); i++) {
+            TextView g = (TextView) rowGlyphs[k].getChildAt(i);
+            if (g.getTag() == null) continue;
+            android.graphics.drawable.LayerDrawable d = (android.graphics.drawable.LayerDrawable) g.getCompoundDrawablesRelative()[0];
+            d.getDrawable(0).setAlpha(Math.round(255 * icon));
+            d.getDrawable(1).setAlpha(Math.round(110 * (1 - icon)));
+            g.invalidate();
         }
     }
 
@@ -1957,8 +1997,11 @@ public class M extends Activity {
         U.Flow to = flowOf(k);
         boolean move = openK != k;
         from.setAlpha(!move ? 1 - p : p < 1 ? 1 : 0);
+        styleRowGlyphs(k, p);
         for (int i = 0; i < from.getChildCount(); i++) {
-            View a = from.getChildAt(i), b = move ? to.getChildAt(i) : null;
+            View a = from.getChildAt(i);
+            if (a.getTag() == null) continue;                   // a blank column
+            View b = move ? to.getChildAt((Integer) a.getTag()) : null;
             float dx = 0, dy = 0;
             if (b != null) {
                 b.setVisibility(p < 1 ? View.INVISIBLE : View.VISIBLE);
