@@ -1748,7 +1748,7 @@ public class M extends Activity {
 
     U.Flow flowOf(int k) { return (U.Flow) pBox[k].getChildAt(0); }
 
-    /** The prayer whose pills are all showing (the others show their last pill and glyphs), or -1. */
+    /** The prayer whose pills are all showing (the others show glyphs), or -1. */
     int openK = -1;
     boolean outsideDown;                    // this touch began outside the open prayer
     float downX, downY;
@@ -1773,8 +1773,7 @@ public class M extends Activity {
     }
 
     /**
-     * (Re)draws prayer k's reminders, then the add button. Closed: the last pill in full and a glyph (with a count)
-     * for each type among the others; tap a glyph or the row to open them all. Tap a pill to edit it, hold it to
+     * (Re)draws prayer k's reminders, then the add button. Closed: a glyph (with a count) for each type; tap a glyph or the row to open them all. Tap a pill to edit it, hold it to
      * switch just that one off or on. Dimmed while the pill is off.
      */
     void fillPills(U.Flow fl, int k) {
@@ -1783,12 +1782,12 @@ public class M extends Activity {
         boolean open = openK == k;
         List<Q> all = Q.get(this, k);
         int[] n = new int[4], offN = new int[4];
-        for (int i = 0; i < all.size() - 1; i++) {
+        for (int i = 0; i < all.size(); i++) {
             n[all.get(i).type]++;
             if (all.get(i).off) offN[all.get(i).type]++;
         }
         for (int i = 0; i < all.size(); i++) {
-            if (!open && i < all.size() - 1) continue;
+            if (!open) break;
             final int at = i;
             Q q = all.get(i);
             TextView t = U.pill(this, q.label(), U.CARD, col(k), U.TXT, 12.5f);
