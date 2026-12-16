@@ -1727,16 +1727,149 @@ public class M extends Activity {
         return g;
     }
 
-    /** (Re)draws prayer k's reminder pills, then the add button (no behaviour yet). Dimmed while the prayer is muted. */
+    U.Flow flowOf(int k) { return (U.Flow) ((U.Cap) pBox[k].getChildAt(0)).getChildAt(0); }
+
+    /**
+     * (Re)draws prayer k's reminder pills, then the add button. Tap a pill to edit it, hold it to switch just that
+     * one off or on. Dimmed while the pill or the whole prayer is muted.
+     */
     void fillPills(U.Flow fl, int k) {
         fl.removeAllViews();
         boolean mute = Q.muted(this, k);
+        int i = 0;
         for (Q q : Q.get(this, k)) {
+            final int at = i++;
             TextView t = U.pill(this, q.label(), U.CARD, col(k), U.TXT, 12.5f);
-            t.setAlpha(mute ? 0.45f : 1f);
+            t.setAlpha(mute || q.off ? 0.45f : 1f);
+            t.setOnClickListener(v -> { U.tap(v); remDlg(k, at); });
+            t.setOnLongClickListener(v -> {
+                U.tap(v);
+                List<Q> l = Q.get(this, k);
+                if (at < l.size()) {
+                    l.set(at, l.get(at).off(!l.get(at).off));
+                    Q.put(this, k, l);
+                    fillPills(fl, k);
+                }
+                return true;
+            });
             fl.addView(t);
         }
-        fl.addView(U.pill(this, "+", U.CARD, col(k), U.TXT, 14f));
+        TextView add = U.pill(this, "+", U.CARD, col(k), U.TXT, 14f);
+        add.setOnClickListener(v -> { U.tap(v); remDlg(k, -1); });
+        fl.addView(add);
+    }
+
+    /** A row of choices, one selected; sel[slot] holds the picked index. */
+    View chips(String[] names, int[] sel, int slot, Runnable changed) {
+        LinearLayout row = new LinearLayout(this);
+        final TextView[] t = new TextView[names.length];
+        Runnable paint = () -> {
+            for (int i = 0; i < t.length; i++) {
+                t[i].setBackground(sel[slot] == i ? U.round(U.ACCENT, 0, U.dp(this, 8)) : null);
+                t[i].setTextColor(sel[slot] == i ? U.ON_ACCENT : U.TXT_DIM);
+            }
+        };
+        for (int i = 0; i < t.length; i++) {
+            final int n = i;
+            t[i] = U.txt(this, names[i], 12.5f, U.TXT, true);
+            t[i].setPadding(U.dp(this, 10), U.dp(this, 6), U.dp(this, 10), U.dp(this, 6));
+            t[i].setOnClickListener(v -> { U.tog(v, true); sel[slot] = n; paint.run(); changed.run(); });
+            row.addView(t[i]);
+        }
+        paint.run();
+        return row;
+    }
+
+    /**
+     * Add (idx -1) or edit a reminder on prayer k: type, before or after, azaan or iqamah, the minutes on the round
+     * dial, and for a Notification before the prayer, Live countdown. At most one countdown (Overlay or Clock timer)
+     * per prayer, and no two with the same type, anchor and time.
+     */
+    void remDlg(int k, int idx) {
+        final List<Q> all = Q.get(this, k);
+        final Q old = idx >= 0 && idx < all.size() ? all.get(idx) : null;
+        final int[] f = {old != null ? old.type : Q.NOTIF, old != null ? old.anchor : Q.AZAAN, old != null ? old.dir : Q.BEFORE, old != null ? old.min : 5};
+        final boolean[] live = {old != null && old.live};
+        LinearLayout b = new LinearLayout(this);
+        b.setOrientation(LinearLayout.VERTICAL);
+        b.setGravity(Gravity.CENTER_HORIZONTAL);
+        b.setPadding(U.dp(this, 20), U.dp(this, 20), U.dp(this, 20), U.dp(this, 8));
+        b.setBackground(U.round(U.CARD, U.STROKE, U.dp(this, 24)));
+        TextView ttl = U.txt(this, (old == null ? "Add reminder" : "Edit reminder") + " \u2022 " + (k == 5 ? "Last 1/3 of night" : P.N[k]), 17f, U.TXT, true);
+        ttl.setGravity(Gravity.CENTER);
+        b.addView(ttl);
+        final TextView sum = U.txt(this, "", 13f, U.TXT_MUTED, false), perm = U.txt(this, "Overlay needs \"Display over other apps\". Tap to allow.", 12.5f, U.ACCENT_TXT, false);
+        sum.setGravity(Gravity.CENTER);
+        perm.setGravity(Gravity.CENTER);
+        perm.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()))));
+        LinearLayout liveRow = new LinearLayout(this);
+        liveRow.setGravity(Gravity.CENTER_VERTICAL);
+        liveRow.addView(U.txt(this, "Live countdown", 14f, U.TXT, false), new LinearLayout.LayoutParams(0, -2, 1));
+        Switch sw = new Switch(this);
+        U.styleSwitch(sw);
+        sw.setChecked(live[0]);
+        sw.setOnCheckedChangeListener((v, on) -> live[0] = on);
+        liveRow.addView(sw);
+        Runnable[] show = new Runnable[1];
+        show[0] = () -> {
+            sum.setText(new Q(f[0], f[1], f[2], f[3], false, false).label());
+            liveRow.setVisibility(f[0] == Q.NOTIF && f[2] == Q.BEFORE && f[3] > 0 ? View.VISIBLE : View.GONE);
+            perm.setVisibility(f[0] == Q.OVERLAY && !Settings.canDrawOverlays(this) ? View.VISIBLE : View.GONE);
+        };
+        boolean clock = clockTimer(this) || f[0] == Q.CLOCK;     // the Clock app timer is offered only when it is switched on in Settings
+        View type = chips(clock ? Q.TYPE : Arrays.copyOf(Q.TYPE, 3), f, 0, show[0]);
+        b.addView(type, U.rowLp(this, 8));
+        b.addView(chips(new String[]{"Before", "After"}, f, 2, show[0]), U.rowLp(this, 4));
+        b.addView(chips(new String[]{"Azaan", "Iqamah"}, f, 1, show[0]), U.rowLp(this, 4));
+        b.addView(new U.Dial(this, f[3], n -> { f[3] = n; show[0].run(); }));
+        b.addView(sum);
+        b.addView(perm);
+        b.addView(liveRow, U.rowLp(this, 4));
+        show[0].run();
+        android.app.Dialog dlg = new android.app.Dialog(this);
+        dlg.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+        LinearLayout btns = new LinearLayout(this);
+        btns.setGravity(Gravity.END);
+        TextView del = U.txt(this, "Delete", 14f, U.TXT_MUTED, true), no = U.txt(this, "Cancel", 14f, U.TXT_MUTED, true), yes = U.txt(this, "Save", 14f, U.ACCENT_TXT, true);
+        for (TextView t : new TextView[]{del, no, yes}) {
+            t.setPadding(U.dp(this, 16), U.dp(this, 12), U.dp(this, 16), U.dp(this, 12));
+            t.setBackground(U.ripple(this, 0, 0, 10));
+        }
+        if (old != null) btns.addView(del);
+        btns.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+        btns.addView(no);
+        btns.addView(yes);
+        no.setOnClickListener(v -> { U.tap(v); dlg.dismiss(); });
+        del.setOnClickListener(v -> {
+            U.tap(v);
+            all.remove(idx);
+            Q.put(this, k, all);
+            fillPills(flowOf(k), k);
+            dlg.dismiss();
+        });
+        yes.setOnClickListener(v -> {
+            U.tap(v);
+            Q nq = new Q(f[0], f[1], f[2], f[3], live[0] && f[0] == Q.NOTIF && f[2] == Q.BEFORE && f[3] > 0, old != null && old.off);
+            int timers = 0;
+            for (int i = 0; i < all.size(); i++) {
+                if (i == idx) continue;
+                Q o = all.get(i);
+                if (o.type == nq.type && o.anchor == nq.anchor && o.min == nq.min && (o.min == 0 || o.dir == nq.dir)) { toast("Already added"); return; }
+                if (o.type == Q.OVERLAY || o.type == Q.CLOCK) timers++;
+            }
+            if ((nq.type == Q.OVERLAY || nq.type == Q.CLOCK) && timers > 0) { toast("Only one countdown per prayer"); return; }
+            if (old != null) all.set(idx, nq);
+            else all.add(nq);
+            Q.put(this, k, all);
+            fillPills(flowOf(k), k);
+            dlg.dismiss();
+        });
+        b.addView(btns, new LinearLayout.LayoutParams(-1, -2));
+        dlg.setContentView(b);
+        dlg.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));
+        dlg.getWindow().setLayout(U.dp(this, 300), -2);
+        dlg.getWindow().setGravity(Gravity.CENTER);
+        dlg.show();
     }
 
     /** Where v sits inside root, an ancestor of it (nothing scrolled). */

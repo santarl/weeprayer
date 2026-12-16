@@ -8,7 +8,7 @@ import java.util.List;
 /**
  * One reminder on a prayer (a pill): what it does, what it counts from, and how long before or after. Stored per
  * prayer (0-4: Fajr..Isha, 5: Last 1/3 of night) as one pref string "rm0".."rm5", reminders separated by ';' and
- * fields by ',': type,anchor,direction,minutes,live. Nothing schedules from these yet.
+ * fields by ',': type,anchor,direction,minutes,live,off (older entries without the last field are on). Nothing schedules from these yet.
  */
 final class Q {
     static final int NOTIF = 0, ALARM = 1, OVERLAY = 2, CLOCK = 3;     // type
@@ -18,14 +18,18 @@ final class Q {
 
     final int type, anchor, dir, min;
     final boolean live;                                                // Notification only: counts down until azaan
+    final boolean off;                                                 // this pill alone is switched off (held)
 
-    Q(int type, int anchor, int dir, int min, boolean live) {
+    Q(int type, int anchor, int dir, int min, boolean live, boolean off) {
         this.type = type;
         this.anchor = anchor;
         this.dir = dir;
         this.min = min;
         this.live = live;
+        this.off = off;
     }
+
+    Q off(boolean o) { return new Q(type, anchor, dir, min, live, o); }
 
     /** The pill text, e.g. "Notification 5 min before azaan, live" or "Alarm at azaan". */
     String label() {
@@ -34,16 +38,16 @@ final class Q {
         return live ? t + ", live" : t;
     }
 
-    String enc() { return type + "," + anchor + "," + dir + "," + min + "," + (live ? 1 : 0); }
+    String enc() { return type + "," + anchor + "," + dir + "," + min + "," + (live ? 1 : 0) + "," + (off ? 1 : 0); }
 
     /** Null for anything that does not read back (a damaged or future entry is skipped, not an error). */
     static Q dec(String s) {
         String[] f = s.split(",");
-        if (f.length != 5) return null;
+        if (f.length != 5 && f.length != 6) return null;
         try {
             int t = Integer.parseInt(f[0]), a = Integer.parseInt(f[1]), d = Integer.parseInt(f[2]), m = Integer.parseInt(f[3]);
             if (t < 0 || t >= TYPE.length || a < 0 || a > 1 || d < 0 || d > 1 || m < 0 || m > 1440) return null;
-            return new Q(t, a, d, m, f[4].equals("1"));
+            return new Q(t, a, d, m, f[4].equals("1"), f.length == 6 && f[5].equals("1"));
         } catch (NumberFormatException e) { return null; }
     }
 
