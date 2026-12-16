@@ -2096,6 +2096,8 @@ public class M extends Activity {
         yes.setOnClickListener(v -> {
             U.tap(v);
             Q nq = new Q(f[0], f[1], f[2], f[3], live[0] && f[0] == Q.NOTIF && f[2] == Q.BEFORE && f[3] > 0, old != null && old.off);
+            if ((nq.type == Q.OVERLAY || nq.type == Q.CLOCK) && nq.min == 0) { toast("Set the minutes"); return; }   // they are a window of minutes
+            if (old == null && all.size() >= P.PILL_MAX) { toast("Up to " + P.PILL_MAX + " reminders per prayer"); return; }
             int timers = 0;
             for (int i = 0; i < all.size(); i++) {
                 if (i == idx) continue;
