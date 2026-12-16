@@ -358,4 +358,83 @@ final class P {
         }
         return best;
     }
+
+    // ---------- reminders (the pills, see Q) ----------
+    // A pill is {type, anchor, direction, minutes, live, off}, the same numbers Q stores. Types: 0 Notification, 1 Alarm,
+    // 2 Overlay, 3 Clock timer; anchor 0 azaan, 1 iqamah (the last third has only its start); direction 0 before, 1 after.
+    static final int PILL_MAX = 8;                                   // pills per prayer: the slot is prayer * 8 + index
+    static final int SLOT_DND_ON = 48, SLOT_DND_OFF = 53, SLOT_DAY = 60;
+
+    /** Orders events by time, then slot (so two events at the same time are both handled, in order). */
+    static long ekey(long time, int slot) { return time * 64 + slot; }
+
+    /**
+     * When a pill starts and ends, for a prayer at `prayer` whose anchor (azaan, iqamah, or the last third's start) is at
+     * `anchor`: {startAt, endAt}, or null when it does nothing. Notification and Alarm happen at one moment (start = end),
+     * before or after the anchor, or at it with 0 minutes. Overlay and Clock timer are a window of `minutes`: counting down
+     * to the anchor (before) or running on from it (after); 0 minutes is nothing. Before the iqamah never starts earlier
+     * than the azaan, as the old reminder did.
+     */
+    static long[] pillSpan(int[] q, long prayer, long anchor) {
+        long m = q[3] * 60000L;
+        boolean window = q[0] == 2 || q[0] == 3;
+        if (window && m <= 0) return null;
+        long start = m == 0 || q[2] == 0 ? anchor - m : anchor + m, end = start;
+        if (window) {
+            start = q[2] == 0 ? anchor - m : anchor;
+            end = q[2] == 0 ? anchor : anchor + m;
+        }
+        if (q[1] == 1 && q[2] == 0) start = Math.max(start, prayer);
+        return new long[]{start, Math.max(start, end)};
+    }
+
+    private static long[] pickE(long[] best, long[] e, long afterKey) {
+        long k = ekey(e[0], (int) e[1]);
+        if (k <= afterKey || (best != null && ekey(best[0], (int) best[1]) <= k)) return best;
+        return e;
+    }
+
+    /**
+     * Next event after `afterKey`. {fireAt, slot, prayer, prayerTime, anchorTime, endAt, type, anchor, dir, minutes, live}.
+     * audible: only Alarm pills (the rolling AlarmClock chain); else every other pill, plus DND on/off (kinds below pills,
+     * type -1) and the daily refresh (SLOT_DAY). pills[p][i] is prayer p's i-th pill, null when switched off or damaged.
+     */
+    static long[] nextEvent(List<String> lines, long afterKey, int[][][] pills, int[] iq, boolean audible, long dndB, long dndA) {
+        long[] best = null;
+        for (String l : lines) {
+            String[] f = l.split(",");
+            LocalDate d = LocalDate.parse(f[0]);
+            if (!audible) best = pickE(best, new long[]{d.atStartOfDay(Z).toInstant().toEpochMilli() + 5000, SLOT_DAY, 0, 0, 0, 0, -1, 0, 0, 0, 0}, afterKey);
+            long third = third(lines, d);
+            for (int p = 0; p < 6; p++) {
+                long t = p < 5 ? at(d, f[p + 1]) : third;
+                if (t == 0) continue;
+                if (pills[p] != null) for (int i = 0; i < pills[p].length && i < PILL_MAX; i++) {
+                    int[] q = pills[p][i];
+                    if (q == null || (q[0] == 1) != audible) continue;
+                    long a = q[1] == 1 && p < 5 ? t + iq[p] * 60000L : t;
+                    long[] s = pillSpan(q, t, a);
+                    if (s != null) best = pickE(best, new long[]{s[0], p * 8 + i, p, t, a, s[1], q[0], q[1], q[2], q[3], q[4]}, afterKey);
+                }
+                if (!audible && dndB > 0 && p < 5) {
+                    best = pickE(best, new long[]{t - dndB, SLOT_DND_ON + p, p, t, t, t, -1, 0, 0, 0, 0}, afterKey);
+                    best = pickE(best, new long[]{t + dndA, SLOT_DND_OFF + p, p, t, t, t, -1, 0, 0, 0, 0}, afterKey);
+                }
+            }
+        }
+        return best;
+    }
+
+    /** Up to `limit` upcoming events, as nextEvent. */
+    static List<long[]> upcomingEvents(List<String> lines, long afterKey, int[][][] pills, int[] iq, boolean audible, long dndB, long dndA, int limit) {
+        List<long[]> out = new ArrayList<>();
+        long k = afterKey;
+        for (int n = 0; n < limit; n++) {
+            long[] e = nextEvent(lines, k, pills, iq, audible, dndB, dndA);
+            if (e == null) break;
+            out.add(e);
+            k = ekey(e[0], (int) e[1]);
+        }
+        return out;
+    }
 }
