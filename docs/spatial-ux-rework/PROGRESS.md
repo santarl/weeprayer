@@ -24,6 +24,7 @@ After step 7, asked for by the maintainer:
 - Closed pill areas show glyphs only. The row glyphs travel into the pill area as the table expands (`moveGlyphs`).
 - Pill area order: pills or glyphs, then "Copy from..." (no reminders) or trash (has some, asks first), then a filled "+", always last. "Copy from..." shows only when another prayer has reminders.
 - The reminder dialog has two steps: type, then timing. Editing opens on the timing.
+- Home row glyphs are bare: icon only, no outline, fill or count, packed 6dp apart (`paintRowGlyphs`: background alpha 0, negative side margins). `moveGlyphs` fades each one's pill in with the expansion progress while it travels to its place; the pill with the count takes over at the end (a count of 2 or more makes it a little wider, so it shows as a small step then).
 
 ## Next
 - Step 8: global reminder settings screen and its Menu entry: snooze, alarm sound, overlay position, count-up, Auto DND, Clock-app timer toggle. A new screen like `buildMenu`'s panel pages (back + title); the old Settings rows stay. Put the entry in `buildPanel()` under Reminders.
