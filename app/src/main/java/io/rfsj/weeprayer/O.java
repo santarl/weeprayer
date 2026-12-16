@@ -83,11 +83,9 @@ final class O {
         r.setPadding(x, y, x, y);
         TextView l = U.txt(c, "", 11f, U.TXT_DIM, true), t = U.txt(c, "", open ? 32f : 16f, U.ink(color), true);
         l.setLetterSpacing(0.08f);
-        if (!open) {
-            l.setGravity(Gravity.END);
-            l.setSingleLine(true);
-            t.setSingleLine(true);
-        }
+        l.setSingleLine(true);                  // never wrap: a wrapped last digit is clipped away
+        t.setSingleLine(true);
+        if (!open) l.setGravity(Gravity.END);
         t.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
         r.addView(l);
         r.addView(t);
@@ -135,8 +133,12 @@ final class O {
 
     /** Puts the texts in a pill and measures it. */
     static void fill(LinearLayout r, String lab, String time) {
-        ((TextView) r.getChildAt(0)).setText(lab);
-        ((TextView) r.getChildAt(1)).setText(time);
+        String[] text = {lab, time};
+        for (int i = 0; i < 2; i++) {           // each line is at least as wide as its text
+            TextView x = (TextView) r.getChildAt(i);
+            x.setText(text[i]);
+            x.setMinWidth((int) Math.ceil(x.getPaint().measureText(text[i])));
+        }
         r.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
     }
 
@@ -234,6 +236,8 @@ final class O {
         v = pill(c, tint, open);
         v.setOnClickListener(x -> toggle());
         if (open) v.getChildAt(2).setOnClickListener(x -> { end(); M.cancelNote(c); });
+        // size it before it is shown, so the window never starts narrower than the text
+        fill(v, open ? label : shortName, ((TextView) old.getChildAt(1)).getText().toString());
         try { wm.addView(v, lp); } catch (Exception e) { v = old; open = !open; return; }
         try { wm.removeView(old); } catch (Exception ignored) {}
         v.setAlpha(0f);
