@@ -12,7 +12,10 @@ import android.util.DisplayMetrics;
 import android.util.TypedValue;
 import android.view.DisplayCutout;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.WindowManager;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -274,7 +277,7 @@ final class O {
             if (Build.VERSION.SDK_INT >= 28) lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
             if (compact) {                          // the pill takes taps; the classic text stays click-through
                 lp.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
-                v.setOnClickListener(x -> toggle());
+                movable(v);
             }
             try { wm.addView(v, lp); } catch (Exception e) { v = null; return; }
             update();
@@ -292,7 +295,7 @@ final class O {
         lp = copy;
         open = !open;
         v = pill(c, tint, open);
-        v.setOnClickListener(x -> toggle());
+        movable(v);
         if (open) v.getChildAt(2).setOnClickListener(x -> { end(); M.cancelNote(c); });
         // size it before it is shown, so the window never starts narrower than the text
         fill(v, open ? label : shortName, ((TextView) old.getChildAt(1)).getText().toString());
@@ -302,6 +305,75 @@ final class O {
         v.setScaleX(0.9f);
         v.setScaleY(0.9f);
         v.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(160);
+        update();
+    }
+
+    private static boolean dragging;        // the pill is following a finger; the tick leaves it where it is
+
+    /** Tap expands or collapses; hold, then drag, moves the pill. */
+    private static void movable(View pill) {
+        int slop = ViewConfiguration.get(pill.getContext()).getScaledTouchSlop();
+        float[] from = new float[4];        // finger x, y and window x, y at touch down
+        boolean[] moved = new boolean[1];
+        Runnable hold = () -> {
+            if (v != pill) return;
+            dragging = true;
+            pill.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+            pill.animate().scaleX(1.08f).scaleY(1.08f).setDuration(120);
+        };
+        pill.setOnTouchListener((x, e) -> {
+            if (v != pill) return false;
+            WindowManager.LayoutParams lp = (WindowManager.LayoutParams) pill.getLayoutParams();
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    from[0] = e.getRawX(); from[1] = e.getRawY(); from[2] = lp.x; from[3] = lp.y;
+                    moved[0] = dragging = false;
+                    h.postDelayed(hold, ViewConfiguration.getLongPressTimeout());
+                    break;
+                case MotionEvent.ACTION_MOVE:
+                    float dx = e.getRawX() - from[0], dy = e.getRawY() - from[1];
+                    if (dragging) {
+                        int[] s = screen(pill.getContext());
+                        lp.x = Math.max(0, Math.min(s[0] - pill.getWidth(), Math.round(from[2] + dx)));
+                        lp.y = Math.max(0, Math.min(s[1] - pill.getHeight(), Math.round(from[3] + dy)));
+                        wm.updateViewLayout(pill, lp);
+                    } else if (Math.hypot(dx, dy) > slop) {     // moved before the hold: neither tap nor drag
+                        moved[0] = true;
+                        h.removeCallbacks(hold);
+                    }
+                    break;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    h.removeCallbacks(hold);
+                    if (dragging) {
+                        dragging = false;
+                        pill.animate().scaleX(1f).scaleY(1f).setDuration(120);
+                        settle(lp);
+                    } else if (!moved[0] && e.getActionMasked() == MotionEvent.ACTION_UP) toggle();
+                    break;
+            }
+            return true;
+        });
+    }
+
+    /** Saves where the pill was let go, in the keys the position editor uses. Near its default place it docks again. */
+    private static void settle(WindowManager.LayoutParams lp) {
+        Context c = v.getContext();
+        int[] s = screen(c);
+        Rect n = notch(c);
+        int id = c.getResources().getIdentifier("status_bar_height", "dimen", "android");
+        int homeY = n != null ? 0 : (id > 0 ? c.getResources().getDimensionPixelSize(id) : 0) + U.dp(c, 4);
+        int mid = lp.x + v.getWidth() / 2, snap = U.dp(c, 32);
+        if (Math.abs(mid - (n != null ? n.centerX() : s[0] / 2)) < snap && Math.abs(lp.y - homeY) < snap) {
+            M.sp(c).edit().remove("ovcx").remove("ovcy").apply();
+        } else {
+            if (!open) dock(v, false);          // measure it without the cutout gap, keeping its middle under the finger
+            v.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
+            int w = s[0] - v.getMeasuredWidth(), ht = s[1] - v.getMeasuredHeight();
+            int x = Math.max(0, Math.min(w, mid - v.getMeasuredWidth() / 2));
+            M.sp(c).edit().putInt("ovcx", w > 0 ? Math.round(1000f * x / w) : 500)
+                    .putInt("ovcy", ht > 0 ? Math.round(1000f * Math.min(ht, lp.y) / ht) : 0).apply();
+        }
         update();
     }
 
@@ -316,20 +388,22 @@ final class O {
             boolean docked = !M.sp(c).contains("ovcx");     // never moved in the editor
             if (!open) { fill(v, shortName, time); dock(v, docked); }
             Rect n = docked ? notch(c) : null;
-            if (open && n != null) v.setPadding(v.getPaddingLeft(), n.bottom + U.dp(c, 8), v.getPaddingRight(), U.dp(c, 14));
+            if (open) v.setPadding(v.getPaddingLeft(), n != null ? n.bottom + U.dp(c, 8) : U.dp(c, 14), v.getPaddingRight(), U.dp(c, 14));
             fill(v, open ? label : shortName, time);
         } else fit(v, label, time, M.val(c, "ovs", 48, 10, 1000), s[0], s[1]);
         WindowManager.LayoutParams lp = (WindowManager.LayoutParams) v.getLayoutParams();
-        String kx = compact ? "ovcx" : "ovx", ky = compact ? "ovcy" : "ovy";
-        lp.x = Math.round((s[0] - v.getMeasuredWidth()) * M.val(c, kx, 500, 0, 1000) / 1000f);
-        lp.y = Math.round((s[1] - v.getMeasuredHeight()) * M.val(c, ky, 100, 0, 1000) / 1000f);
-        if (compact && !M.sp(c).contains("ovcx")) {       // default: around the cutout, else just under the top
-            Rect n = notch(c);
-            if (n != null) lp.x = n.centerX() - v.getMeasuredWidth() / 2;
-            int id = c.getResources().getIdentifier("status_bar_height", "dimen", "android");
-            lp.y = n != null ? 0 : (id > 0 ? c.getResources().getDimensionPixelSize(id) : 0) + U.dp(c, 4);
+        if (!dragging) {
+            String kx = compact ? "ovcx" : "ovx", ky = compact ? "ovcy" : "ovy";
+            lp.x = Math.round((s[0] - v.getMeasuredWidth()) * M.val(c, kx, 500, 0, 1000) / 1000f);
+            lp.y = Math.round((s[1] - v.getMeasuredHeight()) * M.val(c, ky, 100, 0, 1000) / 1000f);
+            if (compact && !M.sp(c).contains("ovcx")) {       // default: around the cutout, else just under the top
+                Rect n = notch(c);
+                if (n != null) lp.x = n.centerX() - v.getMeasuredWidth() / 2;
+                int id = c.getResources().getIdentifier("status_bar_height", "dimen", "android");
+                lp.y = n != null ? 0 : (id > 0 ? c.getResources().getDimensionPixelSize(id) : 0) + U.dp(c, 4);
+            }
+            try { wm.updateViewLayout(v, lp); } catch (Exception ignored) {}
         }
-        try { wm.updateViewLayout(v, lp); } catch (Exception ignored) {}
         h.removeCallbacks(tick);
         h.postDelayed(tick, 1000 - (System.currentTimeMillis() % 1000) + 5);
     }
@@ -341,6 +415,7 @@ final class O {
 
     private static void hideNow() {
         h.removeCallbacks(tick);
+        dragging = false;
         if (v != null) { try { wm.removeView(v); } catch (Exception ignored) {} v = null; }
     }
 }

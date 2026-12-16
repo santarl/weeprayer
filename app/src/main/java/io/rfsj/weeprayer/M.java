@@ -3026,7 +3026,7 @@ public class M extends Activity {
         f.addView(U.sectionLabel(this, "Overlay"));
         LinearLayout preCard = U.card(this);
         TextView ovEdit = U.pill(this, "\u270E Edit", U.ACCENT_SOFT, 0, U.ACCENT_TXT, 12f);
-        preCard.addView(switchRow("ovc", false, "Compact overlay", "A small pill; tap to expand. It takes taps where it sits"));
+        preCard.addView(switchRow("ovc", false, "Compact overlay", "Tap to expand, hold and drag to move. It takes taps where it sits"));
         preCard.addView(U.divider(this));
         preCard.addView(permRow("Overlay position and size", "Drag, pinch and snap on a preview", ovEdit,
                 v -> startActivity(new Intent(this, V.class))));
