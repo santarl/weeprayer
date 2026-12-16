@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- debug builds only: tells the staging app apart on the launcher -->
+    <application android:label="Prayer staging" tools:replace="android:label" />
+</manifest>

@@ -21,6 +21,11 @@ android {
         }
     }
     buildTypes {
+        debug {          // local builds (tools/local-install.sh): own app id, installs next to the real app, no R8
+            applicationIdSuffix '.staging'
+            versionNameSuffix '-local'
+            if (System.getenv('KS_PATH')) signingConfig signingConfigs.release   // optional: sign with the release key to update CI staging installs in place
+        }
         release {
             minifyEnabled true
             shrinkResources true
