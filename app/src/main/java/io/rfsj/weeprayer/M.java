@@ -1827,8 +1827,57 @@ public class M extends Activity {
         }
         TextView add = U.pill(this, "+", col(k), col(k), U.CARD, 14f);       // filled, to stand apart from the glyphs
         add.setOnClickListener(v -> { U.tap(v); remDlg(k, -1); });
-        fl.addView(add);
         if (all.isEmpty()) addCopy(fl, k);
+        else fl.addView(trash(k));
+        fl.addView(add);                                    // always last
+    }
+
+    /** Clears all of prayer k's reminders, after asking. */
+    TextView trash(int k) {
+        TextView t = U.pill(this, "", U.CARD, col(k), U.TXT, 12.5f);
+        android.graphics.drawable.Drawable d = getDrawable(R.drawable.ic_trash).mutate();
+        d.setTint(U.TXT);
+        d.setBounds(0, 0, U.dp(this, 16), U.dp(this, 16));
+        t.setCompoundDrawablesRelative(d, null, null, null);
+        t.setContentDescription("Clear all reminders");
+        t.setOnClickListener(v -> { U.tap(v); clearDlg(k); });
+        return t;
+    }
+
+    void clearDlg(int k) {
+        LinearLayout b = new LinearLayout(this);
+        b.setOrientation(LinearLayout.VERTICAL);
+        b.setPadding(U.dp(this, 20), U.dp(this, 20), U.dp(this, 20), U.dp(this, 8));
+        b.setBackground(U.round(U.CARD, U.STROKE, U.dp(this, 24)));
+        TextView ttl = U.txt(this, "Clear reminders", 17f, U.TXT, true);
+        ttl.setGravity(Gravity.CENTER);
+        b.addView(ttl);
+        TextView msg = U.txt(this, "Are you sure you want to clear all reminders for " + (k == 5 ? "Last 1/3 of night" : P.N[k]) + "?", 13f, U.TXT_MUTED, false);
+        msg.setGravity(Gravity.CENTER);
+        b.addView(msg, U.rowLp(this, 8));
+        android.app.Dialog dlg = new android.app.Dialog(this);
+        dlg.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+        LinearLayout btns = new LinearLayout(this);
+        btns.setGravity(Gravity.END);
+        TextView no = U.txt(this, "Cancel", 14f, U.TXT_MUTED, true), yes = U.txt(this, "Clear", 14f, U.ACCENT_TXT, true);
+        for (TextView t : new TextView[]{no, yes}) {
+            t.setPadding(U.dp(this, 16), U.dp(this, 12), U.dp(this, 16), U.dp(this, 12));
+            t.setBackground(U.ripple(this, 0, 0, 10));
+            btns.addView(t);
+        }
+        no.setOnClickListener(v -> { U.tap(v); dlg.dismiss(); });
+        yes.setOnClickListener(v -> {
+            U.tap(v);
+            Q.put(this, k, new java.util.ArrayList<>());
+            fillPills(flowOf(k), k);
+            dlg.dismiss();
+        });
+        b.addView(btns, new LinearLayout.LayoutParams(-1, -2));
+        dlg.setContentView(b);
+        dlg.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));
+        dlg.getWindow().setLayout(U.dp(this, 300), -2);
+        dlg.getWindow().setGravity(Gravity.CENTER);
+        dlg.show();
     }
 
     /** The prayer choosing what to copy, or -1. Any other action ends the choice. */
