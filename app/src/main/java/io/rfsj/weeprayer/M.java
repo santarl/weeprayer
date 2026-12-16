@@ -123,12 +123,12 @@ public class M extends Activity {
     int hl = -1;                            // the prayer a bell long press pointed at, highlighted until hlUntil
     long hlUntil;
     final long[] rowAt = new long[6];       // the time each Home row shows, for muting it once
-    static final int PEEK_MS = 4000, PEEK_STAGGER_MS = 40;    // try 0 to drop the pills together
-    final LinearLayout[] tapBox = new LinearLayout[6];  // the pills that take a tapped Home row's place
-    final List<View> tapHid = new java.util.ArrayList<>();    // what they replaced
+    static final int PEEK_MS = 3000;
+    final LinearLayout[] tapBox = new LinearLayout[6];  // a tapped Home row's glyphs and Edit pill
     final View[] timeCol = new View[6];
     int tapK = -1;                          // the row showing them
-    final Runnable tapExpire = () -> hideTap(true);
+    long tapEnd;
+    final Runnable tapExpire = this::hideTap;
     final View[] muteBtn = new View[6];     // the crossed speaker on a muted row
     final U.Grow[] pBox = new U.Grow[6];    // the pill area under each prayer (5: last third); exFill lets Home scroll far enough
     U.Grow exFill;
@@ -1941,7 +1941,7 @@ public class M extends Activity {
         for (Q q : Q.get(this, k)) on |= !q.off;
         boolean muted = on && Q.muted(this, k);
         bar(k, on && !muted);
-        if (k != tapK) muteBtn[k].setVisibility(muted ? View.VISIBLE : View.GONE);
+        muteBtn[k].setVisibility(muted ? View.VISIBLE : View.GONE);
     }
 
     void bar(int k, boolean filled) {
@@ -1978,7 +1978,6 @@ public class M extends Activity {
     /** Long press on a Home row: mute or unmute it once; with nothing on to mute, open its reminders instead. */
     boolean holdRow(int k) {
         if (expP != 0f || viewIdx() != actIdx() || rowAt[k] == 0) return false;
-        hideTap(false);
         boolean any = false, on = false;
         for (Q q : Q.get(this, k)) { any = true; on |= !q.off; }
         if (on) toggleMute(k);
@@ -1996,104 +1995,85 @@ public class M extends Activity {
         if (expP == 1f) setOpen(openK == k ? -1 : k);
         else if (expP == 0f && !swiping && viewIdx() == actIdx()) {
             boolean again = tapK == k;
-            hideTap(again);                     // another row: the old one snaps back
+            hideTap();
             if (!again) showTap(k);
         }
     }
 
+    /** Holds a tapped row's glyphs and Edit pill, with a line under them that runs out as they expire. */
     LinearLayout tapStrip(int k) {
-        LinearLayout l = new LinearLayout(this);
+        final android.graphics.Paint pt = new android.graphics.Paint(1);
+        LinearLayout l = new LinearLayout(this) {
+            @Override protected void dispatchDraw(android.graphics.Canvas c) {
+                super.dispatchDraw(c);
+                long left = tapEnd - android.os.SystemClock.uptimeMillis();
+                if (left <= 0) return;
+                pt.setColor(col(k));
+                c.drawRect(0, getHeight() - U.dp(M.this, 2), getWidth() * Math.min(1f, left / (float) PEEK_MS), getHeight(), pt);
+                postInvalidateOnAnimation();
+            }
+        };
         l.setGravity(Gravity.CENTER_VERTICAL);
-        l.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+        l.setPadding(0, 0, 0, U.dp(this, 4));
         l.setVisibility(View.GONE);
         return l;
     }
 
-    /** The row's content drops away (the colour bar stays) and the closed prayer's pills drop in, one by one. */
+    /** One glyph per reminder type (dimmed if all off) and Edit, or only Add. The time makes way if the name would not fit. */
     void showTap(int k) {
         LinearLayout box = tapBox[k];
-        ViewGroup row = (ViewGroup) box.getParent();
         box.removeAllViews();
         int[] n = new int[4], offN = new int[4];
         for (Q q : Q.get(this, k)) {
             n[q.type]++;
             if (q.off) offN[q.type]++;
         }
-        for (int t = 0; t < 4; t++)
-            if (n[t] > 0) box.addView(peekPill(k, glyph(k, t, n[t], offN[t] == n[t])));
-        if (box.getChildCount() == 0) box.addView(peekPill(k, U.pill(this, "+ Add", col(k), col(k), U.CARD, 12.5f)));
-
-        tapK = k;
-        int h = row.getHeight();
-        row.setMinimumHeight(h);
-        row.setClipBounds(new android.graphics.Rect(0, 0, row.getWidth(), h));
-        tapHid.clear();
-        for (int i = 1; i < row.getChildCount(); i++) {      // 0 is the colour bar
-            View v = row.getChildAt(i);
-            if (v != box && v.getVisibility() == View.VISIBLE) tapHid.add(v);
+        boolean any = false;
+        for (int t = 0; t < 4; t++) {
+            if (n[t] == 0) continue;
+            any = true;
+            TextView g = glyph(k, t, 1, offN[t] == n[t]);
+            g.setContentDescription(Q.TYPE[t]);
+            g.getBackground().setAlpha(0);
+            box.addView(g);
         }
-        for (View v : tapHid) v.animate().translationY(h / 2f).alpha(0f).setDuration(120);
-        box.postDelayed(() -> {
-            if (tapK != k || tapHid.isEmpty()) return;
-            for (View v : tapHid) v.setVisibility(View.GONE);
-            box.setVisibility(View.VISIBLE);
-            for (int i = 0; i < box.getChildCount(); i++) {
-                View v = box.getChildAt(i);
-                float to = v.getAlpha();
-                v.setAlpha(0f);
-                v.setTranslationY(-h / 2f);
-                v.animate().translationY(0).alpha(to).setStartDelay(i * PEEK_STAGGER_MS).setDuration(150)
-                        .setInterpolator(new android.view.animation.DecelerateInterpolator());
-            }
-        }, 120);
-        box.postDelayed(tapExpire, PEEK_MS);
-    }
-
-    View peekPill(int k, TextView pill) {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
-        lp.rightMargin = U.dp(this, 4);
-        pill.setLayoutParams(lp);
-        pill.setOnClickListener(v -> {
+        TextView edit = U.pill(this, any ? "Edit" : "Add", col(k), col(k), U.CARD, 12f);
+        edit.setOnClickListener(v -> {
             U.tap(v);
             if (expP != 0f || swiping) return;
-            hideTap(false);
+            hideTap();
             expBegin();
             setOpen(k);
             finishExp(0f, true);
         });
-        return pill;
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.rightMargin = U.dp(this, 8);
+        box.addView(edit, lp);
+
+        ViewGroup row = (ViewGroup) timeCol[k].getParent();
+        int free = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), need = row.getPaddingLeft() + row.getPaddingRight();
+        box.setVisibility(View.VISIBLE);
+        for (int i = 0; i < row.getChildCount(); i++) {
+            View v = row.getChildAt(i);
+            if (v.getVisibility() == View.GONE) continue;
+            v.measure(free, free);
+            LinearLayout.LayoutParams p = (LinearLayout.LayoutParams) v.getLayoutParams();
+            need += v.getMeasuredWidth() + p.leftMargin + p.rightMargin;
+        }
+        if (need > row.getWidth()) timeCol[k].setVisibility(View.GONE);
+        row.requestLayout();
+
+        tapK = k;
+        tapEnd = android.os.SystemClock.uptimeMillis() + PEEK_MS;
+        box.postDelayed(tapExpire, PEEK_MS);
     }
 
-    /** Puts the row back: the pills fade and its content drops in from the top, or all at once if not animated. */
-    void hideTap(boolean animate) {
+    void hideTap() {
         if (tapK < 0) return;
-        final int k = tapK;
-        LinearLayout box = tapBox[k];
-        ViewGroup row = (ViewGroup) box.getParent();
-        box.removeCallbacks(tapExpire);
-        Runnable back = () -> {
-            if (tapK != k) return;
-            tapK = -1;
-            box.setVisibility(View.GONE);
-            box.setAlpha(1f);
-            row.setMinimumHeight(0);
-            for (View v : tapHid) {
-                v.animate().cancel();
-                v.setVisibility(View.VISIBLE);
-                if (animate) {
-                    v.setTranslationY(-row.getHeight() / 2f);
-                    v.animate().translationY(0).alpha(1f).setStartDelay(0).setDuration(100);
-                } else {
-                    v.setTranslationY(0);
-                    v.setAlpha(1f);
-                }
-            }
-            tapHid.clear();
-            paintRow(k);
-        };
-        box.animate().cancel();
-        if (animate && box.getVisibility() == View.VISIBLE) box.animate().alpha(0f).setDuration(100).withEndAction(back);
-        else back.run();
+        tapBox[tapK].removeCallbacks(tapExpire);
+        tapBox[tapK].setVisibility(View.GONE);
+        timeCol[tapK].setVisibility(View.VISIBLE);
+        tapK = -1;
     }
 
     String rowName(int k) { return k == 5 ? "Last third" : pNames[k].getText().toString(); }
@@ -2320,7 +2300,7 @@ public class M extends Activity {
 
     /** Gets Home ready to grow: shows the pill areas, works out how far to scroll and how much room Home needs for it. */
     void expBegin() {
-        hideTap(false);
+        hideTap();
         U.Fit fit = ((U.FitScroll) mainSv).fit;
         View content = fit.getChildAt(0);
         int w = schedCard.getWidth() - schedCard.getPaddingLeft() - schedCard.getPaddingRight(), sum = 0;
@@ -2505,7 +2485,7 @@ public class M extends Activity {
      * explicit zones: P.Z (which the alarms use) is never changed, and no pref, alarm or widget is touched.
      */
     void drawOther() {
-        hideTap(false);
+        hideTap();
         schedTitle.setText("TODAY'S TIMETABLE");
         int vi = viewIdx(), me = actIdx();
         ZoneId z = ZoneId.of(LOC_ZONE[vi]);
