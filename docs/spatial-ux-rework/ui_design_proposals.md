@@ -140,7 +140,7 @@ Details:
 - **Anchors:** each pill is relative to azaan or iqamah, before or after, so iqamah reminders use the same flow.
 - **Quick-add:** optional shortcut chips (e.g. "5 min before") to skip the three-step flow for common cases.
 - **Delete/edit:** tap a pill to edit or delete inside the dialog, with an "x" on the pill.
-- **Limits:** no cap on notification or alarm pills for now. At most 1 countdown pill per prayer (overlay or Clock-app timer), and only one timer of any kind active at a time. Pills wrap onto up to 2 lines per prayer, then that area scrolls on its own, so the expanded table keeps a fixed height. Block duplicate type and time on the same prayer.
+- **Limits:** no cap on notification or alarm pills for now. At most 1 countdown pill per prayer (overlay or Clock-app timer), and only one timer of any kind active at a time. A prayer shows its last pill in full and a glyph with a count per type for the rest; tapping the row opens all its pills (wrapping), tapping elsewhere closes them. No scrolling inside a row. Block duplicate type and time on the same prayer.
 - **Live countdown caveat:** the label should say "Live countdown" or "Persistent", not "non-dismissable". On Android 14 and later, users can swipe away most ongoing notifications. Remove it automatically at azaan.
 - **Missing permissions:** if Overlay is chosen without "Display over other apps", the dialog explains and links to the setting.
 

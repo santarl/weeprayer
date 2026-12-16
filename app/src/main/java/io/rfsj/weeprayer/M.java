@@ -917,13 +917,30 @@ public class M extends Activity {
         }
     }
 
+    /** Also closes the open prayer's pills when a tap lands outside it (the tap still goes through). */
+    @Override public boolean dispatchTouchEvent(MotionEvent ev) {
+        int a = ev.getActionMasked();
+        if (a == MotionEvent.ACTION_DOWN) {
+            outsideDown = openK >= 0 && expP == 1f && !inConf && !inMenu && !hitOpen(ev);
+            downX = ev.getRawX();
+            downY = ev.getRawY();
+        }
+        boolean r = drag(ev);
+        if (a == MotionEvent.ACTION_UP && outsideDown) {
+            int slop = ViewConfiguration.get(this).getScaledTouchSlop();
+            if (Math.abs(ev.getRawX() - downX) < slop && Math.abs(ev.getRawY() - downY) < slop) setOpen(-1);
+        }
+        if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) outsideDown = false;
+        return r;
+    }
+
     /**
      * Watches every touch on the main screen. Until the finger clearly moves sideways nothing is consumed, so
      * scrolling and taps work as before. Then the screen follows the finger with the other location's screen right
      * beside it and, on release, both slide on to the other location (dragged past a third of the width, or flicked)
      * or back again.
      */
-    @Override public boolean dispatchTouchEvent(MotionEvent ev) {
+    boolean drag(MotionEvent ev) {
         if (inConf || cur() == null || swiping) return super.dispatchTouchEvent(ev);
         int a = ev.getActionMasked();
         if (a == MotionEvent.ACTION_DOWN) {
@@ -1357,6 +1374,7 @@ public class M extends Activity {
             blk.setOrientation(LinearLayout.VERTICAL);
             blk.addView(r);
             blk.addView(pBox[i] = pillBox(i));
+            blk.setOnClickListener(v -> { if (expP == 1f) setOpen(openK == k ? -1 : k); });   // tap the row: all its pills
             pRows[i] = blk;
             pBars[i] = bar;
             pNames[i] = nm;
@@ -1409,6 +1427,7 @@ public class M extends Activity {
         });
         l3Bell.setOnLongClickListener(v -> { focusRow(5); return true; });
         l3Row.addView(l3Bell, new LinearLayout.LayoutParams(U.dp(this, 40), U.dp(this, 40)));
+        l3Row.setOnClickListener(v -> { if (expP == 1f) setOpen(openK == 5 ? -1 : 5); });
         schedCard.addView(l3Row);
         schedCard.addView(pBox[5] = pillBox(5));
 
@@ -1714,18 +1733,16 @@ public class M extends Activity {
         ((ViewGroup) v.getParent()).invalidate();
     }
 
-    /** The pill area under a prayer row: the add button now, the reminder pills later. Two lines, then it scrolls. */
+    /** The pill area under a prayer row: its reminders and the add button. */
     U.Grow pillBox(int k) {
         U.Grow g = new U.Grow(this);
-        U.Cap cap = new U.Cap(this);
         U.Flow fl = new U.Flow(this);
         fillPills(fl, k);
-        cap.addView(fl);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, -2);
         lp.leftMargin = U.dp(this, 26);                              // under the prayer name
         lp.rightMargin = U.dp(this, 12);
         lp.bottomMargin = U.dp(this, 10);
-        g.addView(cap, lp);
+        g.addView(fl, lp);
         g.setVisibility(View.GONE);
         g.setP(0f);
         return g;
@@ -1760,18 +1777,50 @@ public class M extends Activity {
         }
     }
 
-    U.Flow flowOf(int k) { return (U.Flow) ((U.Cap) pBox[k].getChildAt(0)).getChildAt(0); }
+    U.Flow flowOf(int k) { return (U.Flow) pBox[k].getChildAt(0); }
+
+    /** The prayer whose pills are all showing (the others show their last pill and glyphs), or -1. */
+    int openK = -1;
+    boolean outsideDown;                    // this touch began outside the open prayer
+    float downX, downY;
+    static final int[] GLYPH = {R.drawable.ic_bell, R.drawable.ic_alarm, R.drawable.ic_overlay, R.drawable.ic_timer};
+
+    /** Opens prayer k's pills (-1 closes them), closing the one that was open. */
+    void setOpen(int k) {
+        int old = openK;
+        openK = k;
+        if (old >= 0 && old != k) fillPills(flowOf(old), old);
+        if (k >= 0) fillPills(flowOf(k), k);
+    }
+
+    /** True if the touch is on the open prayer's row or its pills. */
+    boolean hitOpen(MotionEvent e) {
+        for (View v : openK == 5 ? new View[]{l3Row, pBox[5]} : new View[]{pRows[openK]}) {
+            int[] xy = new int[2];
+            v.getLocationOnScreen(xy);
+            if (e.getRawX() >= xy[0] && e.getRawX() < xy[0] + v.getWidth() && e.getRawY() >= xy[1] && e.getRawY() < xy[1] + v.getHeight()) return true;
+        }
+        return false;
+    }
 
     /**
-     * (Re)draws prayer k's reminder pills, then the add button. Tap a pill to edit it, hold it to switch just that
-     * one off or on. Dimmed while the pill or the whole prayer is muted.
+     * (Re)draws prayer k's reminders, then the add button. Closed: the last pill in full and a glyph (with a count)
+     * for each type among the others; tap a glyph or the row to open them all. Tap a pill to edit it, hold it to
+     * switch just that one off or on. Dimmed while the pill or the whole prayer is muted.
      */
     void fillPills(U.Flow fl, int k) {
         fl.removeAllViews();
-        boolean mute = Q.muted(this, k);
-        int i = 0;
-        for (Q q : Q.get(this, k)) {
-            final int at = i++;
+        boolean mute = Q.muted(this, k), open = openK == k;
+        List<Q> all = Q.get(this, k);
+        int[] n = new int[4], offN = new int[4];
+        for (int i = 0; i < all.size() - 1; i++) {
+            n[all.get(i).type]++;
+            if (all.get(i).off) offN[all.get(i).type]++;
+        }
+        for (int i = 0; i < all.size(); i++) {
+            if (!open && i < all.size() - 1) continue;
+            final int at = i;
+            Q q = all.get(i);
             TextView t = U.pill(this, q.label(), U.CARD, col(k), U.TXT, 12.5f);
             t.setAlpha(mute || q.off ? 0.45f : 1f);
             t.setOnClickListener(v -> { U.tap(v); remDlg(k, at); });
@@ -1786,6 +1835,20 @@ public class M extends Activity {
                 return true;
             });
             fl.addView(t);
+        }
+        if (!open) {
+            for (int t = 0; t < 4; t++) {
+                if (n[t] == 0) continue;
+                TextView g = U.pill(this, n[t] > 1 ? String.valueOf(n[t]) : "", U.CARD, col(k), U.TXT, 12.5f);
+                android.graphics.drawable.Drawable d = getDrawable(GLYPH[t]).mutate();
+                d.setTint(U.TXT);
+                g.setCompoundDrawablesRelativeWithIntrinsicBounds(d, null, null, null);
+                g.setCompoundDrawablePadding(n[t] > 1 ? U.dp(this, 4) : 0);
+                g.setContentDescription(Q.TYPE[t] + (n[t] > 1 ? " x" + n[t] : ""));
+                g.setAlpha(mute || offN[t] == n[t] ? 0.45f : 1f);
+                g.setOnClickListener(v -> { U.tap(v); setOpen(k); });
+                fl.addView(g);
+            }
         }
         TextView add = U.pill(this, "+", U.CARD, col(k), U.TXT, 14f);
         add.setOnClickListener(v -> { U.tap(v); remDlg(k, -1); });
@@ -2004,6 +2067,7 @@ public class M extends Activity {
             mainSv.post(() -> { if (expP == 1f) mainSv.scrollTo(0, Math.round(expPivot)); });   // after the table has been laid out at full size
             return;
         }
+        if (openK >= 0) setOpen(-1);
         for (U.Grow g : pBox) g.setVisibility(View.GONE);
         exFill.setVisibility(View.GONE);
         ((U.FitScroll) mainSv).fit.free = false;

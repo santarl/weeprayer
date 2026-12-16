@@ -180,28 +180,6 @@ final class U {
         }
     }
 
-    /** A Flow that shows at most two lines and scrolls beyond that. */
-    static class Cap extends android.widget.ScrollView {
-        Cap(Context c) {
-            super(c);
-            setVerticalScrollBarEnabled(false);
-            setOverScrollMode(OVER_SCROLL_NEVER);
-        }
-
-        @Override protected void onMeasure(int ws, int hs) {
-            super.onMeasure(ws, MeasureSpec.UNSPECIFIED);
-            ViewGroup f = (ViewGroup) getChildAt(0);
-            int cap = f.getChildCount() == 0 ? 0 : 2 * f.getChildAt(0).getMeasuredHeight() + dp(getContext(), 8);
-            setMeasuredDimension(getMeasuredWidth(), Math.min(getMeasuredHeight(), cap));
-        }
-
-        @Override public boolean dispatchTouchEvent(MotionEvent e) {
-            if (e.getActionMasked() == MotionEvent.ACTION_DOWN && (canScrollVertically(1) || canScrollVertically(-1)))
-                getParent().requestDisallowInterceptTouchEvent(true);     // it scrolls: the page does not take the drag
-            return super.dispatchTouchEvent(e);
-        }
-    }
-
     /** Lays children out left to right and wraps them onto new lines. */
     static class Flow extends ViewGroup {
         private final int gap;
