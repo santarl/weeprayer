@@ -135,13 +135,12 @@ public class M extends Activity {
     long pvRetryAt;
     LinearLayout heroCard, alertCard, l3Row;
     View l3Divider, l3rRow;                 // l3rRow: the Settings switch for the last-third reminder
-    ImageView l3Bell;
     TextView heroBadge, heroMeta, heroName, heroCountdown, heroSub, heroIqamahPill;
     View heroProgTrack, heroProgFill;
     TextView alertTitle, alertBody, alertAction;
     LinearLayout[] pRows = new LinearLayout[5];
     View[] pBars = new View[5];
-    ImageView[] pBells = new ImageView[5];  // per-prayer reminder on/off
+    final LinearLayout[] rowGlyphs = new LinearLayout[6];  // reminder types on each Home row (5: last third)
     TextView[] pNames = new TextView[5], pTags = new TextView[5], pAzaan = new TextView[5], pIqamah = new TextView[5];
     View tomorrowDivider;
     LinearLayout tomorrowRow;
@@ -1305,8 +1304,8 @@ public class M extends Activity {
 
         LinearLayout schedHdr = new LinearLayout(this);
         schedHdr.setOrientation(LinearLayout.HORIZONTAL);
-        // right inset = row padding (12) + bell (40), so AZAAN lines up with the times
-        schedHdr.setPadding(U.dp(this, 10), 0, U.dp(this, 52), U.dp(this, 10));
+        // right inset = row padding (12), so AZAAN lines up with the times
+        schedHdr.setPadding(U.dp(this, 10), 0, U.dp(this, 12), U.dp(this, 10));
         TextView shL = schedTitle = U.txt(this, "TODAY'S TIMETABLE", 11f, U.TXT_MUTED, true);
         shL.setLetterSpacing(0.08f);
         TextView shR = U.txt(this, "AZAAN", 11f, U.TXT_MUTED, true);
@@ -1351,25 +1350,11 @@ public class M extends Activity {
             iq.setGravity(Gravity.END);
             timesCol.addView(az);
             timesCol.addView(iq);
+            az.setMinWidth((int) Math.ceil(az.getPaint().measureText("00:00 AM")));  // keeps the glyphs in line
+            r.addView(rowGlyphs[i] = new LinearLayout(this));
             r.addView(timesCol);
 
             final int k = i;
-            ImageView bell = new ImageView(this);
-            bell.setPadding(U.dp(this, 10), U.dp(this, 10), U.dp(this, 10), U.dp(this, 10));
-            bell.setBackground(U.ripple(this, 0, 0, 20));
-            bell.setOnClickListener(v -> {
-                U.tap(v);
-                int m = sp(this).getInt("pm", 31) ^ (1 << k);
-                sp(this).edit().putInt("pm", m).apply();
-                if ((m >> k & 1) == 1) askNotif();
-                muteQ(k, (m >> k & 1) == 0);                  // the pills follow the bell
-                after(this);
-                draw();
-            });
-            bell.setOnLongClickListener(v -> { focusRow(k); return true; });
-            r.addView(bell, new LinearLayout.LayoutParams(U.dp(this, 40), U.dp(this, 40)));
-            pBells[i] = bell;
-
             LinearLayout blk = new LinearLayout(this);     // the row and its pill area, so the Next highlight and dimming cover both
             blk.setOrientation(LinearLayout.VERTICAL);
             blk.addView(r);
@@ -1412,21 +1397,10 @@ public class M extends Activity {
         l3Left.setGravity(Gravity.END);
         l3Col.addView(l3Time);
         l3Col.addView(l3Left);
+        l3Time.setMinWidth((int) Math.ceil(l3Time.getPaint().measureText("00:00 AM")));
+        l3Row.addView(rowGlyphs[5] = new LinearLayout(this));
         l3Row.addView(l3Col);
 
-        l3Bell = new ImageView(this);
-        l3Bell.setPadding(U.dp(this, 10), U.dp(this, 10), U.dp(this, 10), U.dp(this, 10));
-        l3Bell.setBackground(U.ripple(this, 0, 0, 20));
-        l3Bell.setOnClickListener(v -> { // the Settings switch it flips is off screen here, so it cannot give the haptic
-            U.tap(v);
-            boolean next = !on(this, "l3r", false);
-            if (next) askNotif();
-            // the Settings switch writes the pref, reschedules and redraws, so the two cannot disagree
-            ((Switch) ((ViewGroup) l3rRow).getChildAt(1)).setChecked(next);
-            muteQ(5, !next);                                // the pills follow the bell
-        });
-        l3Bell.setOnLongClickListener(v -> { focusRow(5); return true; });
-        l3Row.addView(l3Bell, new LinearLayout.LayoutParams(U.dp(this, 40), U.dp(this, 40)));
         l3Row.setOnClickListener(v -> { if (expP == 1f) setOpen(openK == 5 ? -1 : 5); });
         schedCard.addView(l3Row);
         schedCard.addView(pBox[5] = pillBox(5));
@@ -1437,7 +1411,7 @@ public class M extends Activity {
         tomorrowRow = new LinearLayout(this);
         tomorrowRow.setOrientation(LinearLayout.HORIZONTAL);
         tomorrowRow.setGravity(Gravity.CENTER_VERTICAL);
-        tomorrowRow.setPadding(U.dp(this, 14), U.dp(this, 11), U.dp(this, 52), U.dp(this, 10));
+        tomorrowRow.setPadding(U.dp(this, 14), U.dp(this, 11), U.dp(this, 12), U.dp(this, 10));
         tomorrowRow.setVisibility(View.GONE);
         TextView tmLbl = U.txt(this, "Tomorrow's Fajr", 13.5f, U.ACCENT_TXT, true);
         tomorrowTime = U.txt(this, "", 14f, U.TXT, true);
@@ -1542,7 +1516,7 @@ public class M extends Activity {
         hdrDots.setText(viewIdx() == 0 ? "● ○" : "○ ●");
         hdrDate.setSingleLine(true); // preview may have wrapped it
         if (viewIdx() != actIdx()) { drawOther(); return; }
-        paintBells(true);
+        showRowGlyphs(true);
         hdrMode.setVisibility(View.VISIBLE);
         boolean isAdi = adi(this);
         List<String> l = lines(this);
@@ -1750,12 +1724,6 @@ public class M extends Activity {
     }
 
     /** The bell switched prayer k's reminders off (true) or on: remembered, and its pills dim to match. */
-    void muteQ(int k, boolean mute) {
-        sp(this).edit().putBoolean("rmm" + k, mute).apply();
-        fillPills(flowOf(k), k);
-    }
-
-    /** Long press on a bell: opens the table (if it is not), scrolls to that prayer and lights its row for a moment. */
     void focusRow(int k) {
         if (mainSv == null || viewIdx() != actIdx()) return;
         if (expP == 0f) {
@@ -1807,11 +1775,12 @@ public class M extends Activity {
     /**
      * (Re)draws prayer k's reminders, then the add button. Closed: the last pill in full and a glyph (with a count)
      * for each type among the others; tap a glyph or the row to open them all. Tap a pill to edit it, hold it to
-     * switch just that one off or on. Dimmed while the pill or the whole prayer is muted.
+     * switch just that one off or on. Dimmed while the pill is off.
      */
     void fillPills(U.Flow fl, int k) {
         fl.removeAllViews();
-        boolean mute = Q.muted(this, k), open = openK == k;
+        paintRowGlyphs(k);
+        boolean open = openK == k;
         List<Q> all = Q.get(this, k);
         int[] n = new int[4], offN = new int[4];
         for (int i = 0; i < all.size() - 1; i++) {
@@ -1823,7 +1792,7 @@ public class M extends Activity {
             final int at = i;
             Q q = all.get(i);
             TextView t = U.pill(this, q.label(), U.CARD, col(k), U.TXT, 12.5f);
-            t.setAlpha(mute || q.off ? 0.45f : 1f);
+            t.setAlpha(q.off ? 0.45f : 1f);
             t.setOnClickListener(v -> { U.tap(v); remDlg(k, at); });
             t.setOnLongClickListener(v -> {
                 U.tap(v);
@@ -1840,14 +1809,7 @@ public class M extends Activity {
         if (!open) {
             for (int t = 0; t < 4; t++) {
                 if (n[t] == 0) continue;
-                TextView g = U.pill(this, n[t] > 1 ? String.valueOf(n[t]) : "", U.CARD, col(k), U.TXT, 12.5f);
-                android.graphics.drawable.Drawable d = getDrawable(GLYPH[t]).mutate();
-                d.setTint(U.TXT);
-                d.setBounds(0, 0, U.dp(this, 16), U.dp(this, 16));     // ic_bell is 24dp, the others 16dp
-                g.setCompoundDrawablesRelative(d, null, null, null);
-                g.setCompoundDrawablePadding(n[t] > 1 ? U.dp(this, 4) : 0);
-                g.setContentDescription(Q.TYPE[t] + (n[t] > 1 ? " x" + n[t] : ""));
-                g.setAlpha(mute || offN[t] == n[t] ? 0.45f : 1f);
+                TextView g = glyph(k, t, n[t], offN[t] == n[t]);
                 g.setOnClickListener(v -> { U.tap(v); setOpen(k); });
                 fl.addView(g);
             }
@@ -1855,6 +1817,41 @@ public class M extends Activity {
         TextView add = U.pill(this, "+", U.CARD, col(k), U.TXT, 14f);
         add.setOnClickListener(v -> { U.tap(v); remDlg(k, -1); });
         fl.addView(add);
+    }
+
+    /** One reminder type as a small pill: its icon, and the count when there is more than one. */
+    TextView glyph(int k, int t, int count, boolean dim) {
+        TextView g = U.pill(this, count > 1 ? String.valueOf(count) : "", U.CARD, col(k), U.TXT, 12.5f);
+        android.graphics.drawable.Drawable d = getDrawable(GLYPH[t]).mutate();
+        d.setTint(U.TXT);
+        d.setBounds(0, 0, U.dp(this, 16), U.dp(this, 16));     // ic_bell is 24dp, the others 16dp
+        g.setCompoundDrawablesRelative(d, null, null, null);
+        g.setCompoundDrawablePadding(count > 1 ? U.dp(this, 4) : 0);
+        g.setContentDescription(Q.TYPE[t] + (count > 1 ? " x" + count : ""));
+        g.setAlpha(dim ? 0.45f : 1f);
+        return g;
+    }
+
+    /** The glyphs on prayer k's Home row: one for each reminder type it has. */
+    void paintRowGlyphs(int k) {
+        rowGlyphs[k].removeAllViews();
+        int[] n = new int[4], offN = new int[4];
+        for (Q q : Q.get(this, k)) {
+            n[q.type]++;
+            if (q.off) offN[q.type]++;
+        }
+        for (int t = 0; t < 4; t++) {
+            if (n[t] == 0) continue;
+            TextView g = glyph(k, t, n[t], offN[t] == n[t]);
+            g.setPadding(U.dp(this, 6), g.getPaddingTop(), U.dp(this, 6), g.getPaddingBottom());
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+            lp.rightMargin = U.dp(this, 4);
+            rowGlyphs[k].addView(g, lp);
+        }
+    }
+
+    void showRowGlyphs(boolean show) {
+        for (View v : rowGlyphs) v.setVisibility(show ? View.VISIBLE : View.INVISIBLE);
     }
 
     /** A row of choices, one selected; sel[slot] holds the picked index. */
@@ -2038,6 +2035,7 @@ public class M extends Activity {
         expP = p;
         for (U.Grow g : pBox) g.setP(p);
         exFill.setP(p);
+        for (View v : rowGlyphs) v.setAlpha(1 - p);        // the open table shows the pills themselves
         mainSv.scrollTo(0, Math.round(p * expPivot));
     }
 
@@ -2200,7 +2198,7 @@ public class M extends Activity {
         List<String> l = previewLines(vi, d);
         String[] r = P.row(l, d), tom = P.row(l, d.plusDays(1)), yes = P.row(l, d.minusDays(1));
 
-        paintBells(false);
+        showRowGlyphs(false);        // reminders belong to the active location
         hdrMode.setVisibility(getResources().getConfiguration().screenWidthDp < 360 ? View.GONE : View.VISIBLE); // narrow phones: keeps the date and time from clipping
         hdrLoc.setText(LOC_NAME[vi] + "  \u2022  " + LOC_ABBR[vi]);
         hdrDate.setText(d.format(DATE_FMT));
@@ -2350,22 +2348,6 @@ public class M extends Activity {
      * The bell on each prayer row: on rings that prayer's reminders (as far as the global switches allow), off
      * mutes them. Not shown while previewing the other location (look only) or when both reminders are off.
      */
-    void paintBells(boolean show) {
-        boolean master = on(this, "az", true) || on(this, "ri", true) || on(this, "iqa", false);
-        for (int i = 0; i < 5; i++) {
-            boolean ring = prayerOn(this, i);
-            pBells[i].setVisibility(show && master ? View.VISIBLE : View.GONE);
-            pBells[i].setImageResource(ring ? R.drawable.ic_bell : R.drawable.ic_bell_off);
-            pBells[i].setColorFilter(ring ? U.ACCENT_TXT : U.TXT_MUTED);
-            pBells[i].setContentDescription(P.N[i] + (ring ? " reminders on" : " reminders off"));
-        }
-        boolean l3 = on(this, "l3r", false);       // the last third has its own switch, not the global ones
-        l3Bell.setVisibility(show ? View.VISIBLE : View.GONE);
-        l3Bell.setImageResource(l3 ? R.drawable.ic_bell : R.drawable.ic_bell_off);
-        l3Bell.setColorFilter(l3 ? U.ACCENT_TXT : U.TXT_MUTED);
-        l3Bell.setContentDescription("Last third of the night reminder " + (l3 ? "on" : "off"));
-    }
-
     /** Timetable lines for a location that is not the active one. Adirampattinam is built in; Dubai is fetched. */
     List<String> previewLines(int vi, LocalDate d) {
         YearMonth ym = YearMonth.from(d);
