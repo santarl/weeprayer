@@ -140,8 +140,7 @@ public class M extends Activity {
     TextView alertTitle, alertBody, alertAction;
     LinearLayout[] pRows = new LinearLayout[5];
     View[] pBars = new View[5];
-    final LinearLayout[] rowGlyphs = new LinearLayout[6];  // reminder types on each Home row (5: last third)
-    int nextK = -1;                                         // the highlighted row: the only one with full glyphs
+    final View[] stateBar = new View[6];                    // each Home row's colour bar (5: last third): hollow when it will not remind
     TextView[] pNames = new TextView[5], pTags = new TextView[5], pAzaan = new TextView[5], pIqamah = new TextView[5];
     View tomorrowDivider;
     LinearLayout tomorrowRow;
@@ -1342,9 +1341,9 @@ public class M extends Activity {
 
             View bar = new View(this);
             bar.setBackground(U.round(col(i), 0, U.dp(this, 3)));
-            LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(U.dp(this, 4), U.dp(this, 30));
-            bLp.rightMargin = U.dp(this, 12);
-            r.addView(bar, bLp);
+            LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(U.dp(this, 6), U.dp(this, 30));
+            bLp.rightMargin = U.dp(this, 10);
+            r.addView(stateBar[i] = bar, bLp);
 
             LinearLayout nameWrap = new LinearLayout(this);
             nameWrap.setOrientation(LinearLayout.HORIZONTAL);
@@ -1369,11 +1368,7 @@ public class M extends Activity {
             iq.setGravity(Gravity.END);
             timesCol.addView(az);
             timesCol.addView(iq);
-            az.setMinWidth((int) Math.ceil(az.getPaint().measureText("00:00 AM")));  // keeps the glyphs in line
-            r.addView(rowGlyphs[i] = new LinearLayout(this));
-            r.setClipChildren(false);                  // the glyphs leave the row when the table expands
-            r.setClipToPadding(false);                 // padding clips too, unless told not to
-            rowGlyphs[i].setClipChildren(false);
+            az.setMinWidth((int) Math.ceil(az.getPaint().measureText("00:00 AM")));
             r.addView(timesCol);
 
             final int k = i;
@@ -1404,9 +1399,9 @@ public class M extends Activity {
 
         View l3Bar = new View(this);
         l3Bar.setBackground(U.round(col(5), 0, U.dp(this, 3)));
-        LinearLayout.LayoutParams l3bLp = new LinearLayout.LayoutParams(U.dp(this, 4), U.dp(this, 30));
-        l3bLp.rightMargin = U.dp(this, 12);
-        l3Row.addView(l3Bar, l3bLp);
+        LinearLayout.LayoutParams l3bLp = new LinearLayout.LayoutParams(U.dp(this, 6), U.dp(this, 30));
+        l3bLp.rightMargin = U.dp(this, 10);
+        l3Row.addView(stateBar[5] = l3Bar, l3bLp);
         l3Row.addView(U.txt(this, "Last 1/3 of Night", 16f, U.TXT, false), new LinearLayout.LayoutParams(0, -2, 1));
 
         LinearLayout l3Col = new LinearLayout(this);
@@ -1421,10 +1416,6 @@ public class M extends Activity {
         l3Col.addView(l3Time);
         l3Col.addView(l3Left);
         l3Time.setMinWidth((int) Math.ceil(l3Time.getPaint().measureText("00:00 AM")));
-        l3Row.addView(rowGlyphs[5] = new LinearLayout(this));
-        l3Row.setClipChildren(false);
-        l3Row.setClipToPadding(false);
-        rowGlyphs[5].setClipChildren(false);
         l3Row.addView(l3Col);
 
         l3Row.setOnClickListener(v -> { if (expP == 1f) setOpen(openK == 5 ? -1 : 5); });
@@ -1542,7 +1533,7 @@ public class M extends Activity {
         hdrDots.setText(viewIdx() == 0 ? "● ○" : "○ ●");
         hdrDate.setSingleLine(true); // preview may have wrapped it
         if (viewIdx() != actIdx()) { drawOther(); return; }
-        showRowGlyphs(true);
+        for (int k = 0; k < 6; k++) paintRow(k);
         hdrMode.setVisibility(View.VISIBLE);
         boolean isAdi = adi(this);
         List<String> l = lines(this);
@@ -1624,7 +1615,6 @@ public class M extends Activity {
                 heroProgTrack.post(this::draw);
             }
 
-            int upcoming = -1;
             for (int i = 0; i < 5; i++) {
                 long pMs = P.at(td, tr[i + 1]);
                 boolean isNext = (!afterIshaToday || roll) && (i == (roll ? 0 : nx));
@@ -1634,7 +1624,6 @@ public class M extends Activity {
                 boolean focus = (ph.iqamah ? isNowWin : isNext) || (hl == i && now < hlUntil);   // hl: shown by a long press on its bell
                 pRows[i].setBackground(focus ? U.round(U.CARD_HI, U.blend(U.STROKE, col(i), 0.35f), U.dp(this, 14)) : null);
                 pRows[i].setAlpha(passed ? 0.48f : 1f);
-                if (ph.iqamah ? isNowWin : isNext) upcoming = i;
 
                 pNames[i].setText(P.name(i, td));
                 pNames[i].setTextColor(U.TXT);
@@ -1659,10 +1648,6 @@ public class M extends Activity {
                 boolean rowIq = on(this, "tiq", false); // off by default: the big card already shows iqamah
                 pIqamah[i].setText(rowIq ? "Iqamah " + fmt(this, P.addMinutesHm(tr[i + 1], iq(this, i))) : "");
                 pIqamah[i].setVisibility(rowIq ? View.VISIBLE : View.GONE);
-            }
-            if (upcoming != nextK) {
-                nextK = upcoming;
-                for (int k = 0; k < 6; k++) styleRowGlyphs(k, expP);
             }
 
             boolean showTom = afterIshaToday && tom != null && !roll;
@@ -1792,7 +1777,7 @@ public class M extends Activity {
      */
     void fillPills(U.Flow fl, int k) {
         fl.removeAllViews();
-        paintRowGlyphs(k);
+        paintRow(k);
         boolean open = openK == k;
         List<Q> all = Q.get(this, k);
         int[] n = new int[4], offN = new int[4];
@@ -1934,91 +1919,15 @@ public class M extends Activity {
         return g;
     }
 
-    /**
-     * Prayer k's Home row: a column for each reminder type any prayer has, so the columns line up. A type this prayer
-     * lacks leaves its column blank. Only the next prayer shows icons; the others show a dot in each place.
-     */
-    void paintRowGlyphs(int k) {
-        rowGlyphs[k].removeAllViews();
-        int[] n = new int[4], offN = new int[4];
-        for (Q q : Q.get(this, k)) {
-            n[q.type]++;
-            if (q.off) offN[q.type]++;
-        }
-        boolean[] used = new boolean[4];
-        for (int j = 0; j < 6; j++)
-            for (Q q : Q.get(this, j)) used[q.type] = true;
-        int left = 0;
-        for (int t = 0; t < 4; t++) if (used[t]) left++;
-        int pill = 0;                                           // this type's place in the pill area
-        for (int t = 0; t < 4; t++) {
-            if (!used[t]) continue;
-            TextView g = glyph(k, t, 1, offN[t] == n[t]);       // no count on Home; it arrives with the pill
-            g.setContentDescription(Q.TYPE[t] + (n[t] > 1 ? " x" + n[t] : ""));
-            g.getBackground().setAlpha(0);                      // a bare glyph; moveGlyphs fades the pill in as the table expands
-            if (n[t] == 0) g.setVisibility(View.INVISIBLE);
-            else {
-                g.setTag(pill++);
-                android.graphics.drawable.GradientDrawable dot = new android.graphics.drawable.GradientDrawable();
-                dot.setShape(android.graphics.drawable.GradientDrawable.OVAL);
-                dot.setColor(U.TXT);
-                android.graphics.drawable.LayerDrawable both = new android.graphics.drawable.LayerDrawable(
-                        new android.graphics.drawable.Drawable[]{g.getCompoundDrawablesRelative()[0],
-                                new android.graphics.drawable.InsetDrawable(dot, U.dp(this, 6))});
-                both.setBounds(0, 0, U.dp(this, 16), U.dp(this, 16));
-                g.setCompoundDrawablesRelative(both, null, null, null);
-            }
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
-            lp.rightMargin = --left > 0 ? -U.dp(this, 6) : 0;   // the pill padding overlaps, so the bare glyphs sit close together
-            rowGlyphs[k].addView(g, lp);
-        }
-        styleRowGlyphs(k, expP);
+    /** Prayer k's colour bar: filled if any of its reminders is on, else only an outline. */
+    void paintRow(int k) {
+        boolean on = false;
+        for (Q q : Q.get(this, k)) on |= !q.off;
+        bar(k, on);
     }
 
-    /** Icon or faded dot on prayer k's row; a dot turns into its icon as the table expands (p from 0 to 1). */
-    void styleRowGlyphs(int k, float p) {
-        float icon = k == nextK ? 1 : p;
-        for (int i = 0; i < rowGlyphs[k].getChildCount(); i++) {
-            TextView g = (TextView) rowGlyphs[k].getChildAt(i);
-            if (g.getTag() == null) continue;
-            android.graphics.drawable.LayerDrawable d = (android.graphics.drawable.LayerDrawable) g.getCompoundDrawablesRelative()[0];
-            d.getDrawable(0).setAlpha(Math.round(255 * icon));
-            d.getDrawable(1).setAlpha(Math.round(110 * (1 - icon)));
-            g.invalidate();
-        }
-    }
-
-    /**
-     * Carries prayer k's row glyphs to their places under the row as the table expands; the identical ones there take
-     * over at the end. An opened prayer shows full pills instead, so its row glyphs only fade.
-     */
-    void moveGlyphs(int k, float p) {
-        LinearLayout from = rowGlyphs[k];
-        U.Flow to = flowOf(k);
-        boolean move = openK != k;
-        from.setAlpha(!move ? 1 - p : p < 1 ? 1 : 0);
-        styleRowGlyphs(k, p);
-        for (int i = 0; i < from.getChildCount(); i++) {
-            View a = from.getChildAt(i);
-            if (a.getTag() == null) continue;                   // a blank column
-            View b = move ? to.getChildAt((Integer) a.getTag()) : null;
-            float dx = 0, dy = 0;
-            if (b != null) {
-                b.setVisibility(p < 1 ? View.INVISIBLE : View.VISIBLE);
-                if (p < 1 && b.getWidth() > 0) {
-                    int[] s = at(a, schedCard), t = at(b, schedCard);
-                    dx = (t[0] - s[0]) * p;
-                    dy = (t[1] - s[1]) * p;
-                }
-            }
-            a.setTranslationX(dx);
-            a.setTranslationY(dy);
-            if (a.getBackground() != null) a.getBackground().setAlpha(move ? Math.round(255 * p) : 0);   // the outline grows in on the way
-        }
-    }
-
-    void showRowGlyphs(boolean show) {
-        for (View v : rowGlyphs) v.setVisibility(show ? View.VISIBLE : View.INVISIBLE);
+    void bar(int k, boolean filled) {
+        stateBar[k].setBackground(U.round(filled ? col(k) : 0, filled ? 0 : col(k), U.dp(this, 3)));
     }
 
     /** A row of choices, one selected; sel[slot] holds the picked index. */
@@ -2256,7 +2165,6 @@ public class M extends Activity {
         expP = p;
         for (U.Grow g : pBox) g.setP(p);
         exFill.setP(p);
-        for (int k = 0; k < 6; k++) moveGlyphs(k, p);
         mainSv.scrollTo(0, Math.round(p * expPivot));
     }
 
@@ -2420,7 +2328,7 @@ public class M extends Activity {
         List<String> l = previewLines(vi, d);
         String[] r = P.row(l, d), tom = P.row(l, d.plusDays(1)), yes = P.row(l, d.minusDays(1));
 
-        showRowGlyphs(false);        // reminders belong to the active location
+        for (int k = 0; k < 6; k++) bar(k, true);   // reminders belong to the active location
         hdrMode.setVisibility(getResources().getConfiguration().screenWidthDp < 360 ? View.GONE : View.VISIBLE); // narrow phones: keeps the date and time from clipping
         hdrLoc.setText(LOC_NAME[vi] + "  \u2022  " + LOC_ABBR[vi]);
         hdrDate.setText(d.format(DATE_FMT));
