@@ -16,6 +16,7 @@ set -euo pipefail
 
 CONF="${XDG_CONFIG_HOME:-$HOME/.config}/weeprayer/adb-device"
 WORKFLOW=staging.yml
+TARGET_KB="${TARGET_KB:-100}"   # size target shown after the build, in KB
 
 die() { echo "error: $*" >&2; exit 1; }
 for t in gh adb git; do command -v "$t" >/dev/null || die "$t is not installed"; done
@@ -90,14 +91,20 @@ delete_menu() {
   for t in "${picks[@]}"; do delete_staging "$t"; done
 }
 
+# Android package name for a release tag (staging builds have the .staging suffix).
+pkg_for() {
+  local p=io.rfsj.weeprayer
+  [[ "$1" == staging-* ]] && p=$p.staging
+  echo "$p"
+}
+
 # Installs an APK; if Android refuses a downgrade, offers to uninstall first (that erases the app's data).
 install_apk() {
   local out pkg yn
   if out=$(adb -s "$DEVICE" install -r "$1" 2>&1); then echo "$out"; return 0; fi
   echo "$out" >&2
   grep -q 'VERSION_DOWNGRADE' <<<"$out" || exit 1
-  pkg=io.rfsj.weeprayer
-  [[ "$2" == staging-* ]] && pkg=$pkg.staging
+  pkg=$(pkg_for "$2")
   echo "The phone has a newer build of $pkg and Android refuses downgrades." >&2
   echo "Uninstalling first ERASES that app's data and settings." >&2
   read -r -p "Uninstall $pkg and install $2? [y/N] " yn
@@ -126,6 +133,39 @@ choose_device() {
   echo "Saved $DEVICE to $CONF" >&2
   echo "To skip the lookup from your shell instead: export WEEPRAYER_ADB=$DEVICE" >&2
 }
+
+# --- size helpers (all sizes in bytes internally, shown in KB = 1024 bytes) --
+
+# Size in bytes of the first .apk asset of a release (empty if none).
+apk_size() {
+  gh release view "$1" --json assets \
+    -q '[.assets[] | select(.name | endswith(".apk")) | .size] | .[0] // empty'
+}
+
+# Prints one comparison line: size_compare "<label>" "<tag>" "<new size in bytes>"
+size_compare() {
+  local label=$1 ref=$2 new=$3 old
+  if [ -z "$ref" ]; then
+    printf '  vs %-13s none found\n' "$label" >&2; return 0
+  fi
+  old=$(apk_size "$ref" || true)
+  if [ -z "$old" ]; then
+    printf '  vs %-13s %s has no apk\n' "$label" "$ref" >&2; return 0
+  fi
+  awk -v n="$new" -v o="$old" -v l="$label" -v r="$ref" 'BEGIN {
+    d = n - o
+    printf "  vs %-13s %-22s %.2f KB  (%+.2f KB, %+.0f bytes, %+.1f%%)\n", l, r, o/1024, d/1024, d, (o ? d/o*100 : 0)
+  }' >&2
+}
+
+# Total size in bytes of the installed APK file(s) of a package on the phone (empty if unavailable).
+# This is the APK(s) on disk (base + any splits), not app data or optimized dex/oat files.
+installed_size() {
+  adb -s "$DEVICE" shell "for f in \$(pm path $1 | cut -d: -f2); do stat -c %s \"\$f\"; done" 2>/dev/null \
+    | tr -d '\r' | awk '/^[0-9]+$/ { s += $1; found = 1 } END { if (found) printf "%d", s }'
+}
+
+# ---------------------------------------------------------------------------
 
 if [ "$del" = 1 ]; then delete_menu; exit 0; fi
 
@@ -195,6 +235,32 @@ echo "Downloading $tag ..."
 gh release download "$tag" --pattern '*.apk' --dir "$tmp"
 apk=$(ls "$tmp"/*.apk | head -n 1)
 
+# Size of the new build compared to the target, the last staging and the last release build.
+new_size=$(wc -c < "$apk" | tr -d ' ')
+prev_staging=$(gh release list --limit 30 --json tagName,isPrerelease \
+  -q "[.[] | select(.isPrerelease and (.tagName | startswith(\"staging-\")) and .tagName != \"$tag\")] | .[0].tagName // empty" || true)
+last_release=$(gh release list --limit 50 --json tagName,isPrerelease \
+  -q "[.[] | select((.isPrerelease | not) and .tagName != \"$tag\")] | .[0].tagName // empty" || true)
+
+awk -v n="$new_size" -v t="$tag" 'BEGIN { printf "Size of %s: %.2f KB (%d bytes)\n", t, n/1024, n }' >&2
+awk -v n="$new_size" -v k="$TARGET_KB" 'BEGIN {
+  r = k * 1024 - n
+  if (r >= 0) printf "  target %d KB: %.2f KB under (%.1f%% used)\n", k, r/1024, n/(k*1024)*100
+  else        printf "  target %d KB: %.2f KB OVER (%.1f%% used)\n", k, -r/1024, n/(k*1024)*100
+}' >&2
+size_compare "last staging" "$prev_staging" "$new_size"
+size_compare "last release" "$last_release" "$new_size"
+
 echo "Installing on $DEVICE ..."
 install_apk "$apk" "$tag"
+
+# Download size vs. what is actually on the phone after install.
+inst_size=$(installed_size "$(pkg_for "$tag")" || true)
+if [ -n "$inst_size" ]; then
+  awk -v d="$new_size" -v i="$inst_size" 'BEGIN {
+    printf "Download: %.2f KB | Installed APK on phone: %.2f KB (%+.0f bytes)\n", d/1024, i/1024, i - d
+  }' >&2
+else
+  echo "Could not read the installed size from the phone." >&2
+fi
 echo "Done: $tag installed."
