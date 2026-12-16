@@ -1743,7 +1743,7 @@ public class M extends Activity {
         }
         int top = at(schedCard, content)[1], vh = mainSv.getHeight() - mainSv.getPaddingTop() - mainSv.getPaddingBottom();
         expPivot = top;
-        exFill.getChildAt(0).getLayoutParams().height = Math.max(1, top + vh - (content.getHeight() + sum));   // room to scroll the table to the top
+        exFill.getChildAt(0).getLayoutParams().height = Math.max(1, top + vh - (content.getHeight() - footerText.getHeight() + sum));   // the footer goes when the table is open; room to scroll the table to the top
         exFill.setVisibility(View.VISIBLE);
         fit.free = true;
         fit.requestLayout();
@@ -1755,7 +1755,7 @@ public class M extends Activity {
         for (U.Grow g : pBox) g.setP(p);
         exFill.setP(p);
         footerText.setAlpha(1 - p);                         // the footer fades out with the rest of Home
-        footerText.setVisibility(p == 1f ? View.INVISIBLE : View.VISIBLE);   // still takes its room, so the scroll maths holds; not tappable
+        footerText.setVisibility(p == 1f ? View.GONE : View.VISIBLE);       // gone once open; expBegin left room for its height
         mainSv.scrollTo(0, Math.round(p * expPivot));
     }
 
