@@ -237,7 +237,7 @@ final class U {
         d.setColor(fill);
         d.setCornerRadius(rPx);
         if (hc) d.setStroke(3, stroke == 0 ? STROKE : stroke | 0xFF000000); // every shape gets a solid edge
-        else if (stroke != 0) d.setStroke(1, stroke);
+        else if (stroke != 0) d.setStroke(Math.max(1, Math.round(android.content.res.Resources.getSystem().getDisplayMetrics().density)), stroke); // 1dp: a 1px edge looks jagged
         return d;
     }
 
