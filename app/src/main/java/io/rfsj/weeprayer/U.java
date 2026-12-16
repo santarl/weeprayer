@@ -21,6 +21,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewAnimationUtils;
 import android.view.ViewGroup;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.Switch;
@@ -119,6 +120,7 @@ final class U {
 
     static class Fit extends ViewGroup {
         int avail;
+        boolean free;                       // true: never shrink to fit (the table is expanded or opening)
         private float s = 1;
         Fit(Context c) { super(c); }
 
@@ -130,7 +132,7 @@ final class U {
 
         @Override protected void onMeasure(int ws, int hs) {
             int w = MeasureSpec.getSize(ws), h = measureAt(w);
-            s = h > avail && avail >= h * 0.8f ? avail / (float) h : 1;
+            s = !free && h > avail && avail >= h * 0.8f ? avail / (float) h : 1;
             if (s < 1) { // wider before scaling, so it still spans the screen afterwards
                 h = measureAt(Math.round(w / s));
                 s = Math.min(s, avail / (float) h);
@@ -145,6 +147,57 @@ final class U {
             v.setScaleX(s);
             v.setScaleY(s);
             v.layout(0, 0, v.getMeasuredWidth(), v.getMeasuredHeight());
+        }
+    }
+
+    /** Wraps one child and reports p (0..1) times its height, so a row can grow in and out. */
+    static class Grow extends FrameLayout {
+        float p;
+        int fh;                             // the full height, whatever p is
+        Grow(Context c) { super(c); }
+
+        void setP(float v) {
+            p = v;
+            getChildAt(0).setAlpha(v);
+            requestLayout();
+        }
+
+        /** The height it would have at p = 1 for a width of w. */
+        int full(int w) {
+            float q = p;
+            p = 1;
+            measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED);
+            p = q;
+            requestLayout();
+            return fh;
+        }
+
+        @Override protected void onMeasure(int ws, int hs) {
+            super.onMeasure(ws, MeasureSpec.UNSPECIFIED);
+            fh = getMeasuredHeight();
+            setMeasuredDimension(getMeasuredWidth(), Math.round(fh * p));
+        }
+    }
+
+    /** A Flow that shows at most two lines and scrolls beyond that. */
+    static class Cap extends android.widget.ScrollView {
+        Cap(Context c) {
+            super(c);
+            setVerticalScrollBarEnabled(false);
+            setOverScrollMode(OVER_SCROLL_NEVER);
+        }
+
+        @Override protected void onMeasure(int ws, int hs) {
+            super.onMeasure(ws, MeasureSpec.UNSPECIFIED);
+            ViewGroup f = (ViewGroup) getChildAt(0);
+            int cap = f.getChildCount() == 0 ? 0 : 2 * f.getChildAt(0).getMeasuredHeight() + dp(getContext(), 8);
+            setMeasuredDimension(getMeasuredWidth(), Math.min(getMeasuredHeight(), cap));
+        }
+
+        @Override public boolean dispatchTouchEvent(MotionEvent e) {
+            if (e.getActionMasked() == MotionEvent.ACTION_DOWN && (canScrollVertically(1) || canScrollVertically(-1)))
+                getParent().requestDisallowInterceptTouchEvent(true);     // it scrolls: the page does not take the drag
+            return super.dispatchTouchEvent(e);
         }
     }
 

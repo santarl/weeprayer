@@ -12,6 +12,9 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.ValueAnimator;
 import android.graphics.Bitmap;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
@@ -112,6 +115,13 @@ public class M extends Activity {
     VelocityTracker vt;                     // follows the finger while a sideways drag is tracked
     float dragX, dragY;                     // where the drag started
     boolean dragging;                       // the screen is following the finger
+    // The table expanded in place (swipe up on Home): 0 is Home as always, 1 is the table filling the screen
+    float expP, expP0, expPivot;            // progress, where this drag started, and the scroll that puts the table at the top
+    boolean expDrag, upTried;               // upTried: this touch already got the friend-location toast
+    ValueAnimator expAnim;
+    LinearLayout schedCard;
+    final U.Grow[] pBox = new U.Grow[6];    // the pill area under each prayer (5: last third); exFill lets Home scroll far enough
+    U.Grow exFill;
     boolean swiping;                        // a slide between locations is running
     BitmapDrawable pvSnap;                  // the other location's screen, parked beside this one while dragging
     boolean pvMenu;                         // the parked screen is the Menu (left of Home) or Home (right of the Menu)
@@ -917,15 +927,29 @@ public class M extends Activity {
             dragX = ev.getX();
             dragY = ev.getY();
             dragging = false;
+            upTried = false;
             if (vt != null) vt.recycle();
             vt = VelocityTracker.obtain();
         }
         if (vt == null) return super.dispatchTouchEvent(ev);
         vt.addMovement(ev);
         float dx = ev.getX() - dragX, dy = ev.getY() - dragY;
+        if (expDrag) {                                      // the table is following the finger
+            float p = Math.max(0f, Math.min(1f, expP0 - dy / (mainSv.getHeight() * 0.35f)));
+            if (a == MotionEvent.ACTION_MOVE) applyExp(p);
+            else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
+                vt.computeCurrentVelocity(1000);
+                float vy = vt.getYVelocity();
+                boolean open = a == MotionEvent.ACTION_UP ? (Math.abs(vy) > 800 && Math.abs(p - expP0) > 0.05f ? vy < 0 : p > 0.5f) : expP0 == 1f;
+                vt.recycle();
+                vt = null;
+                finishExp(p, open);
+            }
+            return true;
+        }
         if (!dragging) {
             int slop = ViewConfiguration.get(this).getScaledTouchSlop();
-            if (a == MotionEvent.ACTION_MOVE && Math.abs(dx) > slop && Math.abs(dx) > 2 * Math.abs(dy) && !(inMenu && dx > 0)) {
+            if (a == MotionEvent.ACTION_MOVE && Math.abs(dx) > slop && Math.abs(dx) > 2 * Math.abs(dy) && !(inMenu && dx > 0) && expP == 0f) {
                 dragging = true;
                 boolean right = dx > 0;
                 MotionEvent c = MotionEvent.obtain(ev);     // the views under the finger drop the touch: no tap, no scroll
@@ -937,6 +961,8 @@ public class M extends Activity {
                 if (inMenu) peekHome();                     // the Menu only goes left, back Home
                 else if (right && viewIdx() == 0) peekMenu();   // the Menu waits left of the first location
                 else peek();
+            } else if (a == MotionEvent.ACTION_MOVE && Math.abs(dy) > 2 * slop && Math.abs(dy) > 2 * Math.abs(dx) && expStart(ev, dy < 0)) {
+                return true;
             } else {
                 if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
                     vt.recycle();
@@ -978,6 +1004,7 @@ public class M extends Activity {
     @Override public void onBackPressed() {
         if (inConf) showConfig(false);
         else if (inMenu) showMenu(false);
+        else if (expP > 0f && !swiping) finishExp(expP, false);
         else super.onBackPressed();
     }
 
@@ -1026,6 +1053,16 @@ public class M extends Activity {
         settings.setBackground(U.ripple(this, 0, 0, 12));
         settings.setOnClickListener(v -> { U.tap(v); inMenu = false; showConfig(true); });
         card.addView(settings);
+        card.addView(U.divider(this));
+        TextView rem = U.txt(this, "Reminders", 16f, U.TXT, false);
+        rem.setPadding(U.dp(this, 16), U.dp(this, 16), U.dp(this, 16), U.dp(this, 16));
+        rem.setBackground(U.ripple(this, 0, 0, 12));
+        rem.setOnClickListener(v -> {                       // Home, with the table already open
+            U.tap(v);
+            showMenu(false);
+            mainV.post(() -> { if (mainSv != null && viewIdx() == actIdx()) { expBegin(); settleExp(true); } });
+        });
+        card.addView(rem);
         f.addView(card);
         outer.addView(f);
         applyInsets(outer);
@@ -1215,7 +1252,7 @@ public class M extends Activity {
         content.addView(alertCard);
 
         // 4. Today's Timetable Card
-        LinearLayout schedCard = U.card(this);
+        schedCard = U.card(this);
         schedCard.setPadding(U.dp(this, 8), U.dp(this, 14), U.dp(this, 8), U.dp(this, 8));
         schedCard.setLayoutParams(U.rowLp(this, 14));
 
@@ -1292,6 +1329,7 @@ public class M extends Activity {
             pAzaan[i] = az;
             pIqamah[i] = iq;
             schedCard.addView(r);
+            schedCard.addView(pBox[i] = pillBox(i));
         }
 
         // Last third of the night (optional): after Isha, before tomorrow's Fajr
@@ -1337,6 +1375,7 @@ public class M extends Activity {
         l3Bell.setOnLongClickListener(v -> { azoDial(5); return true; });
         l3Row.addView(l3Bell, new LinearLayout.LayoutParams(U.dp(this, 40), U.dp(this, 40)));
         schedCard.addView(l3Row);
+        schedCard.addView(pBox[5] = pillBox(5));
 
         tomorrowDivider = U.divider(this);
         tomorrowDivider.setVisibility(View.GONE);
@@ -1362,6 +1401,11 @@ public class M extends Activity {
         footerText.setPadding(U.dp(this, 8), U.dp(this, 4), U.dp(this, 8), U.dp(this, 8));
         footerText.setOnClickListener(v -> showConfig(true));
         content.addView(footerText);
+        exFill = new U.Grow(this);
+        exFill.addView(new View(this), new FrameLayout.LayoutParams(-1, 1));
+        exFill.setVisibility(View.GONE);
+        content.addView(exFill);
+        expP = 0f;                                  // a rebuilt Home starts collapsed
 
         ScrollView sv = new U.FitScroll(this);
         sv.setFillViewport(true);
@@ -1633,6 +1677,119 @@ public class M extends Activity {
         ((ViewGroup) v.getParent()).invalidate();
     }
 
+    /** The pill area under a prayer row: the add button now, the reminder pills later. Two lines, then it scrolls. */
+    U.Grow pillBox(int k) {
+        U.Grow g = new U.Grow(this);
+        U.Cap cap = new U.Cap(this);
+        U.Flow fl = new U.Flow(this);
+        fl.addView(U.pill(this, "+", U.CARD, col(k), U.TXT, 14f));   // no behaviour yet
+        cap.addView(fl);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, -2);
+        lp.leftMargin = U.dp(this, 26);                              // under the prayer name
+        lp.rightMargin = U.dp(this, 12);
+        lp.bottomMargin = U.dp(this, 10);
+        g.addView(cap, lp);
+        g.setVisibility(View.GONE);
+        g.setP(0f);
+        return g;
+    }
+
+    /** Where v sits inside root, an ancestor of it (nothing scrolled). */
+    static int[] at(View v, View root) {
+        int x = 0, y = 0;
+        for (View p = v; p != root; p = (View) p.getParent()) {
+            x += p.getLeft();
+            y += p.getTop();
+        }
+        return new int[]{x, y};
+    }
+
+    /**
+     * Swipe up on Home grows the timetable in place until it fills the screen and Home scrolls to it, so the hero
+     * and header are out of view; swipe down (with the table at the top) or Back shrinks it again. Only when Home
+     * cannot scroll (a scrollable Home keeps its own swipe), and only for your own location: a friend's location
+     * gets a toast. Returns true if it took the gesture.
+     */
+    boolean expStart(MotionEvent ev, boolean up) {
+        if (inMenu || (expP == 0f ? !up : up || expP < 1f || mainSv.getScrollY() > expPivot + 1)) return false;
+        if (expP == 0f) {
+            if (mainSv.canScrollVertically(1) || mainSv.canScrollVertically(-1)) return false;
+            if (viewIdx() != actIdx()) {
+                if (!upTried) toast("Reminders are only supported for the current location for now");
+                upTried = true;
+                return false;
+            }
+        }
+        MotionEvent c = MotionEvent.obtain(ev);
+        c.setAction(MotionEvent.ACTION_CANCEL);
+        super.dispatchTouchEvent(c);
+        c.recycle();
+        dragY = ev.getY();                                  // so the drag starts from where the table is now
+        expP0 = expP;
+        if (expP == 0f) expBegin();
+        expDrag = true;
+        return true;
+    }
+
+    /** Gets Home ready to grow: shows the pill areas, works out how far to scroll and how much room Home needs for it. */
+    void expBegin() {
+        U.Fit fit = ((U.FitScroll) mainSv).fit;
+        View content = fit.getChildAt(0);
+        int w = schedCard.getWidth() - schedCard.getPaddingLeft() - schedCard.getPaddingRight(), sum = 0;
+        for (int k = 0; k < 6; k++) {
+            boolean vis = k < 5 || l3Row.getVisibility() == View.VISIBLE;
+            pBox[k].setVisibility(vis ? View.VISIBLE : View.GONE);
+            if (vis) sum += pBox[k].full(w);
+        }
+        int top = at(schedCard, content)[1], vh = mainSv.getHeight() - mainSv.getPaddingTop() - mainSv.getPaddingBottom();
+        expPivot = top;
+        exFill.getChildAt(0).getLayoutParams().height = Math.max(1, top + vh - (content.getHeight() + sum));   // room to scroll the table to the top
+        exFill.setVisibility(View.VISIBLE);
+        fit.free = true;
+        fit.requestLayout();
+    }
+
+    /** Draws the table at progress p (0: Home, 1: expanded). */
+    void applyExp(float p) {
+        expP = p;
+        for (U.Grow g : pBox) g.setP(p);
+        exFill.setP(p);
+        mainSv.scrollTo(0, Math.round(p * expPivot));
+    }
+
+    /** Lets go: eases to expanded or back to Home. */
+    void finishExp(float p, boolean open) {
+        expDrag = false;
+        swiping = true;
+        expAnim = ValueAnimator.ofFloat(p, open ? 1f : 0f);
+        expAnim.setDuration(open ? 150 : 120);
+        expAnim.setInterpolator(new DecelerateInterpolator());
+        expAnim.addUpdateListener(a -> applyExp((float) a.getAnimatedValue()));
+        expAnim.addListener(new AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(Animator a) {
+                expAnim = null;
+                swiping = false;
+                settleExp(open);
+            }
+        });
+        expAnim.start();
+    }
+
+    /** Ends at once in the expanded or collapsed state. Collapsed puts Home back exactly as it was. */
+    void settleExp(boolean open) {
+        expDrag = false;
+        applyExp(open ? 1f : 0f);
+        if (open) {
+            mainSv.post(() -> { if (expP == 1f) mainSv.scrollTo(0, Math.round(expPivot)); });   // after the table has been laid out at full size
+            return;
+        }
+        for (U.Grow g : pBox) g.setVisibility(View.GONE);
+        exFill.setVisibility(View.GONE);
+        ((U.FitScroll) mainSv).fit.free = false;
+        mainSv.requestLayout();
+        mainSv.scrollTo(0, 0);
+    }
+
     /** Takes the parked screen away and puts this one back in place. */
     void endPeek() {
         View v = cur();
@@ -1729,6 +1886,12 @@ public class M extends Activity {
             vt.recycle();
             vt = null;
         }
+        if (expAnim != null) {
+            expAnim.removeAllListeners();
+            expAnim.cancel();
+            expAnim = null;
+        }
+        if (expDrag || (expP > 0f && expP < 1f)) settleExp(Math.round(expP) == 1);
         if (cur() == null) return;
         cur().animate().cancel();
         endPeek();
@@ -1893,6 +2056,7 @@ public class M extends Activity {
     void l3Show(boolean v) {
         l3Row.setVisibility(v ? View.VISIBLE : View.GONE);
         l3Divider.setVisibility(v ? View.VISIBLE : View.GONE);
+        if (expP > 0f && pBox[5] != null) pBox[5].setVisibility(v ? View.VISIBLE : View.GONE);
     }
 
     /**

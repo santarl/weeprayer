@@ -6,8 +6,10 @@ Plan: section 7 of `ui_design_proposals.md`. One atomic commit per step on `ux/s
 - Step 1: left Menu screen, swipe right from the first location (Dubai), one entry "Settings" that opens the old Settings.
 - Menu is a real screen left of Home: both directions follow the finger with the other screen parked beside it, and slide on with `glide`.
 
+- Step 2 (replaces the earlier separate-screen steps 2, 3 and 3b, which were dropped): swipe up on Home expands the timetable in place. A pill area under each prayer (wraps to 2 lines, then scrolls; only the dead "+" pill for now), Home scrolls so the table is at the top, the hero and header are out of view. Swipe down at the top, or Back, collapses it. Menu has a "Reminders" entry that opens Home with the table expanded. Step 3 of the plan is merged into this.
+
 ## Next
-- Step 2: static Reminders screen (prayer rows + add button area), reachable from a new Menu entry. Add the entry in `buildMenu()` next to the Settings row.
+- Step 4: reminder data model and storage (a list per prayer), no scheduling. Step 5 renders the list into `pBox[k]`'s `Flow` (see `pillBox`).
 
 ## Gotchas
 - Not compiled or run: the session had no JDK/Android SDK. Build and try the swipe on a device first.
@@ -18,4 +20,9 @@ Plan: section 7 of `ui_design_proposals.md`. One atomic commit per step on `ux/s
 - Menu screen: `showMenu(boolean)` and `buildMenu()` just above `showConfig`. State `inMenu` (like `inConf`) is checked in `cur()`, `onBackPressed` and `tick`. `menuV` is rebuilt every open so it follows the theme.
 - Menu Settings entry sets `inMenu = false` then `showConfig(true)`; Back from Settings goes Home, not back to the Menu.
 - `onPause` resets `viewIdx` but not `inMenu`, so the Menu survives leaving the app.
-- Step 2 will probably want a shared screen helper for the top bar (back + title); `buildConfig()` and `buildMenu()` each build their own copy for now.
+- Expanded table: `expP` is the progress (0 Home, 1 expanded). `expStart` (gesture gate, friend toast), `expBegin`, `applyExp`, `finishExp`, `settleExp` sit above `endPeek` in M.java; the drag branch is right after `vt.addMovement` in `dispatchTouchEvent`. Sideways swipes are off while `expP > 0`.
+- How it moves: `pBox[k]` (`U.Grow`) sits under each row and reports `p` times its height; `exFill` at the bottom of Home gives enough extra height for the scroll to reach the table (`expPivot` = `schedCard`'s top in the content). `U.Fit.free` turns off Fit's shrink-to-fit while expanded, else the content would rescale mid-animation.
+- `U.Cap` caps the pill `U.Flow` at two lines and scrolls beyond (it asks its parent not to take the drag). A swipe down that starts on a pill area that scrolls may still collapse the table: not handled.
+- The last-third pill area follows `l3Show`. A rebuilt Home (theme change) starts collapsed.
+- If Home is already scaled by Fit when collapsed (slightly too tall), expanding drops the scale at once: a visible jump. Not handled.
+- Home may start scrolled in the expanded state if the table is taller than the screen: the swipe down collapses only when `scrollY <= expPivot`.

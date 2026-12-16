@@ -140,7 +140,7 @@ Details:
 - **Anchors:** each pill is relative to azaan or iqamah, before or after, so iqamah reminders use the same flow.
 - **Quick-add:** optional shortcut chips (e.g. "5 min before") to skip the three-step flow for common cases.
 - **Delete/edit:** tap a pill to edit or delete inside the dialog, with an "x" on the pill.
-- **Limits:** no cap on notification or alarm pills for now. At most 1 countdown pill per prayer (overlay or Clock-app timer), and only one timer of any kind active at a time. Wrap the row rather than scroll it. Block duplicate type and time on the same prayer.
+- **Limits:** no cap on notification or alarm pills for now. At most 1 countdown pill per prayer (overlay or Clock-app timer), and only one timer of any kind active at a time. Pills wrap onto up to 2 lines per prayer, then that area scrolls on its own, so the expanded table keeps a fixed height. Block duplicate type and time on the same prayer.
 - **Live countdown caveat:** the label should say "Live countdown" or "Persistent", not "non-dismissable". On Android 14 and later, users can swipe away most ongoing notifications. Remove it automatically at azaan.
 - **Missing permissions:** if Overlay is chosen without "Display over other apps", the dialog explains and links to the setting.
 
@@ -208,8 +208,8 @@ The app has no library dependencies and builds its views in code, and the swipe 
 Atomic commits, in this order. The old Settings sections keep working until the final steps.
 
 1. **Left Menu screen** (swipe from Home) with an entry linking to the current Settings screen.
-2. **Reminders screen:** a static screen with the prayer rows and the add button area, reachable from a Menu entry (the fallback entry point). No behavior yet.
-3. **Swipe up from Home** into the Reminders screen: only when the list cannot scroll, with the shared-element tween, and the toast on friend locations.
+2. **Expanded table, in place:** swipe up from Home grows the timetable (a pill area under each prayer, with the add button) until it fills the screen and Home scrolls to it; swipe down at the top or Back shrinks it. Only when the list cannot scroll, with the toast on friend locations. The left Menu gets a Reminders entry (the fallback) that opens Home with the table expanded. No separate screen. No behavior yet.
+3. **(merged into step 2.)**
 4. **Reminder data model and storage:** a list of reminders per prayer. No scheduling yet.
 5. **Pill row component** (wrapping row, `Flow` and `pill`) rendering the stored list, with the crossed/dimmed muted style.
 6. **Add/edit dialog:** type picker, circular picker, Live countdown toggle, delete. Tap a pill to edit, hold it to toggle.
