@@ -145,7 +145,7 @@ public class M extends Activity {
     TextView[] pNames = new TextView[5], pTags = new TextView[5], pAzaan = new TextView[5], pIqamah = new TextView[5];
     View tomorrowDivider;
     LinearLayout tomorrowRow;
-    TextView tomorrowTime, l3Time, l3Left, footerText, schedTitle;
+    TextView tomorrowTime, l3Time, l3Left, schedTitle;
 
     // Reminder rows in Settings
     LinearLayout azoBox;
@@ -1447,14 +1447,6 @@ public class M extends Activity {
         schedCard.addView(tomorrowRow);
         content.addView(schedCard);
 
-        // 7. Subtle status footer
-        footerText = U.txt(this, "", 12f, U.TXT_MUTED, false);
-        footerText.setGravity(Gravity.CENTER);
-        footerText.setLines(3);
-        footerText.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        footerText.setPadding(U.dp(this, 8), U.dp(this, 4), U.dp(this, 8), U.dp(this, 8));
-        footerText.setOnClickListener(v -> showConfig(true));
-        content.addView(footerText);
         exFill = new U.Grow(this);
         exFill.addView(new View(this), new FrameLayout.LayoutParams(-1, 1));
         exFill.setVisibility(View.GONE);
@@ -1672,11 +1664,6 @@ public class M extends Activity {
                 if (soon) l3Left.setText(q > now ? "Starts in " + P.left(q - now) : "Tahajjud window active");
             }
         }
-
-        String preTxt = on(this, "np", true) ? "Countdown " + val(this, "lead", 20, 1, 180) + "m before Azaan" : "Countdown Off";
-        String dndTxt = on(this, "dnd", false) ? "DND " + val(this, "dndb", 5, 1, 120) + "m/" + val(this, "dnda", 35, 1, 120) + "m" : "DND Off";
-        String srcTxt = isAdi ? "Siddiq Palli Timetable" : sp(this).getString("w", "").contains("offline") ? "Offline calculation" : "Khaleej Times";
-        footerText.setText(preTxt + "  •  " + dndTxt + "\n" + srcTxt + " • Tap to configure");
 
         updateAlertBanner();
     }
@@ -2025,7 +2012,7 @@ public class M extends Activity {
         }
         int top = at(schedCard, content)[1], vh = mainSv.getHeight() - mainSv.getPaddingTop() - mainSv.getPaddingBottom();
         expPivot = top;
-        exFill.getChildAt(0).getLayoutParams().height = Math.max(1, top + vh - (content.getHeight() - footerText.getHeight() + sum));   // the footer goes when the table is open; room to scroll the table to the top
+        exFill.getChildAt(0).getLayoutParams().height = Math.max(1, top + vh - (content.getHeight() + sum));   // room to scroll the table to the top
         exFill.setVisibility(View.VISIBLE);
         fit.free = true;
         fit.requestLayout();
@@ -2036,8 +2023,6 @@ public class M extends Activity {
         expP = p;
         for (U.Grow g : pBox) g.setP(p);
         exFill.setP(p);
-        footerText.setAlpha(1 - p);                         // the footer fades out with the rest of Home
-        footerText.setVisibility(p == 1f ? View.GONE : View.VISIBLE);       // gone once open; expBegin left room for its height
         mainSv.scrollTo(0, Math.round(p * expPivot));
     }
 
@@ -2214,8 +2199,6 @@ public class M extends Activity {
         hdrDate.setMaxLines(2);
         hdrDate.setText(dn);
         hdrJumuah.setVisibility(d.getDayOfWeek() == DayOfWeek.FRIDAY ? View.VISIBLE : View.GONE);
-        footerText.setText("Preview of " + LOC_NAME[vi] + "  \u2022  your alarms and settings are unchanged\n"
-                + (vi == 1 ? "Siddiq Palli Timetable" : "Khaleej Times") + " \u2022 Tap to configure");
 
         if (r == null) {
             boolean loading = vi == 0 && !YearMonth.from(d).toString().equals(pvDubaiYm);
