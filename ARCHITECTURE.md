@@ -19,6 +19,7 @@ Rules for changes are in [AGENTS.md](AGENTS.md). Everything lives in
 | `O` | helper | Click-through countdown overlay drawn over other apps (`make`, `show`, `update`, `hideNow`). |
 | `V` | Activity | Editor for the overlay: drag to move, pinch to resize, snaps, nothing stored until Save. |
 | `U` | helper | UI primitives and themes: `THEME`, `ORDER`, `PAL`/`PAL_L` palettes, `theme(i, lightMode)`, `bars`, `Fit`/`Flow` layouts, and builders such as `card`, `pill`, `txt`, `divider`, `styleSwitch`. |
+| `Q` | data | One reminder pill on a prayer (type, anchor, before/after, minutes, live) and its storage per prayer as pref `rm0`..`rm5`; `rmm0`..`rmm5` mute a prayer's reminders. Not scheduled yet. |
 | `A` | data | Adirampattinam timetable from the printed sheet, with computed asr and declination (`lines`, `line`, `asr`, `declination`). |
 
 Manifest: activities `M`, `V`, `K`; services `L`, `S`; receivers `W`, `T`.

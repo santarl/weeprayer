@@ -9,8 +9,10 @@ Plan: section 7 of `ui_design_proposals.md`. One atomic commit per step on `ux/s
 
 - Step 2 (replaces the earlier separate-screen steps 2, 3 and 3b, which were dropped): swipe up on Home expands the timetable in place. A pill area under each prayer (wraps to 2 lines, then scrolls; only the dead "+" pill for now), Home scrolls so the table is at the top, the hero and header are out of view. Swipe down at the top, or Back, collapses it. Menu has a "Reminders" entry that opens Home with the table expanded. Step 3 of the plan is merged into this.
 
+- Step 4: reminder data model and storage, no scheduling: class `Q` (new file `Q.java`): `Q.get(ctx, k)`, `Q.put(ctx, k, list)`, `Q.muted(ctx, k)`; prefs `rm0`..`rm5` (one string per prayer, 5 is the last third) and `rmm0`..`rmm5` (mute flag). Backup picks them up on its own (it copies all prefs). Nothing reads them yet.
+
 ## Next
-- Step 4: reminder data model and storage (a list per prayer), no scheduling. Step 5 renders the list into `pBox[k]`'s `Flow` (see `pillBox`).
+- Step 5: render the stored list into `pBox[k]`'s `Flow` (see `pillBox`), with the dimmed muted style.
 
 ## Gotchas
 - Not compiled or run: the session had no JDK/Android SDK. Build and try the swipe on a device first.
@@ -30,3 +32,4 @@ Plan: section 7 of `ui_design_proposals.md`. One atomic commit per step on `ux/s
 - Home may start scrolled in the expanded state if the table is taller than the screen: the swipe down collapses only when `scrollY <= expPivot`.
 - The footer (`footerText`) fades out as the table opens and is GONE once expanded; `expBegin` subtracts its height from the content when it sizes `exFill`, and `applyExp` brings it back on collapse.
 - `pRows[i]` is now a vertical block holding the Home row and its `pBox[i]`, so the Next highlight and the dimming of passed prayers cover the pill area too. When the expanded table is shorter than the screen, `expBegin` shares the spare height among the visible pill areas (`U.Grow.extra`), so the table fills the screen and the filler stays near zero. The last-third row (`l3Row`) is still a separate row with `pBox[5]` beside it, with no highlight.
+- `Q` is not named `R` because `R` is the resource class. A damaged `rmN` entry is skipped when read, not repaired, and the next `Q.put` drops it. There is no limit check yet (the plan: one countdown pill per prayer, no duplicates of type and time) — step 6 enforces it when adding.
