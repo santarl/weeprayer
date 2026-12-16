@@ -1758,6 +1758,11 @@ public class M extends Activity {
         }
     }
 
+    /** Redraws every area: whether "Copy from" shows depends on the other prayers. */
+    void fillAllPills() {
+        for (int k = 0; k < 6; k++) fillPills(flowOf(k), k);
+    }
+
     U.Flow flowOf(int k) { return (U.Flow) pBox[k].getChildAt(0); }
 
     /** The prayer whose pills are all showing (the others show glyphs), or -1. */
@@ -1869,7 +1874,7 @@ public class M extends Activity {
         yes.setOnClickListener(v -> {
             U.tap(v);
             Q.put(this, k, new java.util.ArrayList<>());
-            fillPills(flowOf(k), k);
+            fillAllPills();
             dlg.dismiss();
         });
         b.addView(btns, new LinearLayout.LayoutParams(-1, -2));
@@ -1903,7 +1908,7 @@ public class M extends Activity {
                 l.addAll(Q.get(this, j));                   // only adds; offered only while k has none
                 Q.put(this, k, l);
                 copyK = -1;
-                fillPills(fl, k);
+                fillAllPills();
             });
             fl.addView(c);
         }
@@ -2060,7 +2065,7 @@ public class M extends Activity {
             U.tap(v);
             all.remove(idx);
             Q.put(this, k, all);
-            fillPills(flowOf(k), k);
+            fillAllPills();
             dlg.dismiss();
         });
         yes.setOnClickListener(v -> {
@@ -2077,7 +2082,7 @@ public class M extends Activity {
             if (old != null) all.set(idx, nq);
             else all.add(nq);
             Q.put(this, k, all);
-            fillPills(flowOf(k), k);
+            fillAllPills();
             dlg.dismiss();
         });
         b.addView(btns, new LinearLayout.LayoutParams(-1, -2));
