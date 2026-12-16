@@ -2272,7 +2272,7 @@ public class M extends Activity {
     boolean expStart(MotionEvent ev, boolean up) {
         if (inMenu || (expP == 0f ? !up : up || expP < 1f || mainSv.getScrollY() > expPivot + 1)) return false;
         if (expP == 0f) {
-            if (mainSv.canScrollVertically(1) || mainSv.canScrollVertically(-1)) return false;
+            if (homeK < 0 && (mainSv.canScrollVertically(1) || mainSv.canScrollVertically(-1))) return false;   // an open row makes Home scroll: a swipe up still expands
             if (viewIdx() != actIdx()) {
                 if (!upTried) toast("Reminders are only supported for the current location for now");
                 upTried = true;
