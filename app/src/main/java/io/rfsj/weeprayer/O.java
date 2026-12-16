@@ -81,7 +81,9 @@ final class O {
         r.setBackground(U.round(U.CARD, U.STROKE, U.dp(c, open ? 22 : 99)));
         int x = U.dp(c, open ? 20 : 16), y = U.dp(c, open ? 14 : 8);
         r.setPadding(x, y, x, y);
-        TextView l = U.txt(c, "", 11f, U.TXT_DIM, true), t = U.txt(c, "", open ? 32f : 16f, U.ink(color), true);
+        TextView l = U.txt(c, "", 11f, U.TXT_DIM, true), t = new Drum(c);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, open ? 32f : 16f);
+        t.setTextColor(U.ink(color));
         l.setLetterSpacing(0.08f);
         l.setSingleLine(true);                  // never wrap: a wrapped last digit is clipped away
         t.setSingleLine(true);
@@ -98,6 +100,59 @@ final class O {
             r.addView(d, lp);
         }
         return r;
+    }
+
+    /** Monospace time whose changed characters roll like a mechanical drum counter: down when counting down, up when counting up. */
+    static class Drum extends TextView {
+        private String was = "";
+        private float p = 1f;               // how far the current roll has gone
+        private int dir = 1;
+        private android.animation.ValueAnimator roll;
+
+        Drum(Context c) { super(c); }
+
+        @Override
+        protected void onTextChanged(CharSequence now, int start, int before, int after) {
+            if (before == 0 || after == 0) return;          // first text: nothing to roll from
+            String next = now.toString();
+            if (next.equals(was)) return;
+            if (roll != null) roll.cancel();
+            dir = next.length() < was.length() || next.length() == was.length() && next.compareTo(was) < 0 ? 1 : -1;
+            roll = android.animation.ValueAnimator.ofFloat(0f, 1f).setDuration(320);
+            roll.setInterpolator(new android.view.animation.OvershootInterpolator(1.4f));    // settles with a small click past
+            roll.addUpdateListener(a -> { p = (float) a.getAnimatedValue(); invalidate(); });
+            p = 0f;
+            roll.start();
+        }
+
+        @Override
+        public void setText(CharSequence text, BufferType type) {
+            was = getText() == null ? "" : getText().toString();     // the text being replaced
+            super.setText(text, type);
+        }
+
+        @Override
+        protected void onDraw(android.graphics.Canvas canvas) {
+            android.graphics.Paint paint = getPaint();
+            paint.setColor(getCurrentTextColor());
+            String now = getText().toString();
+            android.graphics.Paint.FontMetrics m = paint.getFontMetrics();
+            float x = getPaddingLeft(), base = getBaseline(), h = m.descent - m.ascent;
+            canvas.save();
+            canvas.clipRect(0, base + m.ascent, getWidth(), base + m.descent);     // the drum window
+            for (int i = 0; i < now.length(); i++) {
+                String c = now.substring(i, i + 1);
+                int j = i + was.length() - now.length();     // line the two up from the right
+                String old = j >= 0 && j < was.length() ? was.substring(j, j + 1) : "";
+                if (p == 1f || old.equals(c)) canvas.drawText(c, x, base, paint);
+                else {
+                    canvas.drawText(old, x, base + dir * p * h, paint);
+                    canvas.drawText(c, x, base + dir * (p - 1f) * h, paint);
+                }
+                x += paint.measureText(c);
+            }
+            canvas.restore();
+        }
     }
 
     /** The top cutout if it is near the middle of the screen, else null (no cutout, a corner hole, landscape, below Android 10). */
