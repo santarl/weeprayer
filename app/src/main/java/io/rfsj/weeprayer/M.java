@@ -1299,6 +1299,7 @@ public class M extends Activity {
 
         // 4. Today's Timetable Card
         schedCard = U.card(this);
+        schedCard.setClipChildren(false);
         schedCard.setPadding(U.dp(this, 8), U.dp(this, 14), U.dp(this, 8), U.dp(this, 8));
         schedCard.setLayoutParams(U.rowLp(this, 14));
 
@@ -1352,11 +1353,14 @@ public class M extends Activity {
             timesCol.addView(iq);
             az.setMinWidth((int) Math.ceil(az.getPaint().measureText("00:00 AM")));  // keeps the glyphs in line
             r.addView(rowGlyphs[i] = new LinearLayout(this));
+            r.setClipChildren(false);                  // the glyphs leave the row when the table expands
+            rowGlyphs[i].setClipChildren(false);
             r.addView(timesCol);
 
             final int k = i;
             LinearLayout blk = new LinearLayout(this);     // the row and its pill area, so the Next highlight and dimming cover both
             blk.setOrientation(LinearLayout.VERTICAL);
+            blk.setClipChildren(false);
             blk.addView(r);
             blk.addView(pBox[i] = pillBox(i));
             blk.setOnClickListener(v -> { if (expP == 1f) setOpen(openK == k ? -1 : k); });   // tap the row: all its pills
@@ -1399,6 +1403,8 @@ public class M extends Activity {
         l3Col.addView(l3Left);
         l3Time.setMinWidth((int) Math.ceil(l3Time.getPaint().measureText("00:00 AM")));
         l3Row.addView(rowGlyphs[5] = new LinearLayout(this));
+        l3Row.setClipChildren(false);
+        rowGlyphs[5].setClipChildren(false);
         l3Row.addView(l3Col);
 
         l3Row.setOnClickListener(v -> { if (expP == 1f) setOpen(openK == 5 ? -1 : 5); });
@@ -1825,6 +1831,7 @@ public class M extends Activity {
         d.setTint(U.TXT);
         d.setBounds(0, 0, U.dp(this, 16), U.dp(this, 16));     // ic_bell is 24dp, the others 16dp
         g.setCompoundDrawablesRelative(d, null, null, null);
+        g.setPadding(U.dp(this, 6), g.getPaddingTop(), U.dp(this, 6), g.getPaddingBottom());  // same on the row and below it
         g.setCompoundDrawablePadding(count > 1 ? U.dp(this, 4) : 0);
         g.setContentDescription(Q.TYPE[t] + (count > 1 ? " x" + count : ""));
         g.setAlpha(dim ? 0.45f : 1f);
@@ -1842,10 +1849,34 @@ public class M extends Activity {
         for (int t = 0; t < 4; t++) {
             if (n[t] == 0) continue;
             TextView g = glyph(k, t, n[t], offN[t] == n[t]);
-            g.setPadding(U.dp(this, 6), g.getPaddingTop(), U.dp(this, 6), g.getPaddingBottom());
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
             lp.rightMargin = U.dp(this, 4);
             rowGlyphs[k].addView(g, lp);
+        }
+    }
+
+    /**
+     * Carries prayer k's row glyphs to their places under the row as the table expands; the identical ones there take
+     * over at the end. An opened prayer shows full pills instead, so its row glyphs only fade.
+     */
+    void moveGlyphs(int k, float p) {
+        LinearLayout from = rowGlyphs[k];
+        U.Flow to = flowOf(k);
+        boolean move = openK != k;
+        from.setAlpha(!move ? 1 - p : p < 1 ? 1 : 0);
+        for (int i = 0; i < from.getChildCount(); i++) {
+            View a = from.getChildAt(i), b = move ? to.getChildAt(i) : null;
+            float dx = 0, dy = 0;
+            if (b != null) {
+                b.setVisibility(p < 1 ? View.INVISIBLE : View.VISIBLE);
+                if (p < 1 && b.getWidth() > 0) {
+                    int[] s = at(a, schedCard), t = at(b, schedCard);
+                    dx = (t[0] - s[0]) * p;
+                    dy = (t[1] - s[1]) * p;
+                }
+            }
+            a.setTranslationX(dx);
+            a.setTranslationY(dy);
         }
     }
 
@@ -2034,7 +2065,7 @@ public class M extends Activity {
         expP = p;
         for (U.Grow g : pBox) g.setP(p);
         exFill.setP(p);
-        for (View v : rowGlyphs) v.setAlpha(1 - p);        // the open table shows the pills themselves
+        for (int k = 0; k < 6; k++) moveGlyphs(k, p);
         mainSv.scrollTo(0, Math.round(p * expPivot));
     }
 
