@@ -61,7 +61,7 @@ public class T extends BroadcastReceiver {
                 } else {
                     M.dndOff(c);
                 }
-            } else if (fresh) {
+            } else if (fresh && !Q.muted(c, p)) {      // muted once from Home
                 pill(c, p, type, anchor, dir, min, e[10] == 1, target, at, end, iqAt, now);
             }
 

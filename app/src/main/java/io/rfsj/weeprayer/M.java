@@ -122,6 +122,8 @@ public class M extends Activity {
     LinearLayout schedCard;
     int hl = -1;                            // the prayer a bell long press pointed at, highlighted until hlUntil
     long hlUntil;
+    final long[] rowAt = new long[6];       // the time each Home row shows, for muting it once
+    final View[] muteBtn = new View[6];     // the crossed speaker on a muted row
     final U.Grow[] pBox = new U.Grow[6];    // the pill area under each prayer (5: last third); exFill lets Home scroll far enough
     U.Grow exFill;
     boolean swiping;                        // a slide between locations is running
@@ -1369,6 +1371,7 @@ public class M extends Activity {
             timesCol.addView(az);
             timesCol.addView(iq);
             az.setMinWidth((int) Math.ceil(az.getPaint().measureText("00:00 AM")));
+            r.addView(muteBtn[i] = muteButton(i));
             r.addView(timesCol);
 
             final int k = i;
@@ -1378,6 +1381,7 @@ public class M extends Activity {
             blk.addView(r);
             blk.addView(pBox[i] = pillBox(i));
             blk.setOnClickListener(v -> { if (expP == 1f) setOpen(openK == k ? -1 : k); });   // tap the row: all its pills
+            blk.setOnLongClickListener(v -> holdRow(k));
             pRows[i] = blk;
             pBars[i] = bar;
             pNames[i] = nm;
@@ -1416,9 +1420,11 @@ public class M extends Activity {
         l3Col.addView(l3Time);
         l3Col.addView(l3Left);
         l3Time.setMinWidth((int) Math.ceil(l3Time.getPaint().measureText("00:00 AM")));
+        l3Row.addView(muteBtn[5] = muteButton(5));
         l3Row.addView(l3Col);
 
         l3Row.setOnClickListener(v -> { if (expP == 1f) setOpen(openK == 5 ? -1 : 5); });
+        l3Row.setOnLongClickListener(v -> holdRow(5));
         schedCard.addView(l3Row);
         schedCard.addView(pBox[5] = pillBox(5));
 
@@ -1617,6 +1623,7 @@ public class M extends Activity {
 
             for (int i = 0; i < 5; i++) {
                 long pMs = P.at(td, tr[i + 1]);
+                rowAt[i] = pMs;
                 boolean isNext = (!afterIshaToday || roll) && (i == (roll ? 0 : nx));
                 boolean isNowWin = (now >= pMs && now < pMs + iq(this, i) * 60000L);
                 boolean passed = pMs <= now && !isNowWin;
@@ -1663,6 +1670,7 @@ public class M extends Activity {
             l3Show(showL3 && q != 0);
             if (showL3 && q != 0) {
                 boolean soon = P.nightNow(l, now);   // highlight and count down only once the other prayers are done
+                rowAt[5] = q;
                 l3Time.setText(fmt(this, P.hm(q)));
                 l3Time.setTextColor(soon ? col(5) : U.TXT);
                 l3Left.setVisibility(soon ? View.VISIBLE : View.GONE);
@@ -1923,11 +1931,73 @@ public class M extends Activity {
     void paintRow(int k) {
         boolean on = false;
         for (Q q : Q.get(this, k)) on |= !q.off;
-        bar(k, on);
+        boolean muted = on && Q.muted(this, k);
+        bar(k, on && !muted);
+        muteBtn[k].setVisibility(muted ? View.VISIBLE : View.GONE);
     }
 
     void bar(int k, boolean filled) {
         stateBar[k].setBackground(U.round(filled ? col(k) : 0, filled ? 0 : col(k), U.dp(this, 3)));
+    }
+
+    /** A crossed-out speaker, drawn here (no image asset); tapping it unmutes. Not a glyph of any reminder type. */
+    View muteButton(int k) {
+        final android.graphics.Paint pt = new android.graphics.Paint(1);
+        View v = new View(this) {
+            @Override protected void onDraw(android.graphics.Canvas c) {
+                float u = U.dp(M.this, 16) / 16f;
+                c.translate((getWidth() - 16 * u) / 2, (getHeight() - 16 * u) / 2);
+                c.scale(u, u);
+                pt.setColor(U.TXT);
+                pt.setStyle(android.graphics.Paint.Style.FILL);
+                android.graphics.Path s = new android.graphics.Path();
+                s.moveTo(1, 5.5f); s.lineTo(4, 5.5f); s.lineTo(8, 2); s.lineTo(8, 14); s.lineTo(4, 10.5f); s.lineTo(1, 10.5f);
+                s.close();
+                c.drawPath(s, pt);
+                pt.setStyle(android.graphics.Paint.Style.STROKE);
+                pt.setStrokeWidth(1.5f);
+                c.drawLine(10, 5.5f, 15, 10.5f, pt);
+                c.drawLine(15, 5.5f, 10, 10.5f, pt);
+            }
+        };
+        v.setLayoutParams(new LinearLayout.LayoutParams(U.dp(this, 40), U.dp(this, 30)));
+        v.setContentDescription("Unmute");
+        v.setVisibility(View.GONE);
+        v.setOnClickListener(x -> { U.tap(x); toggleMute(k); });
+        return v;
+    }
+
+    /** Long press on a Home row: mute or unmute it once; with nothing on to mute, open its reminders instead. */
+    boolean holdRow(int k) {
+        if (expP != 0f || viewIdx() != actIdx() || rowAt[k] == 0) return false;
+        boolean any = false, on = false;
+        for (Q q : Q.get(this, k)) { any = true; on |= !q.off; }
+        if (on) toggleMute(k);
+        else {
+            expBegin();
+            setOpen(k);
+            settleExp(true);
+            toast((any ? "All reminders for " + rowName(k) + " are off" : "No reminders for " + rowName(k) + " yet"));
+        }
+        return true;
+    }
+
+    String rowName(int k) { return k == 5 ? "Last third" : pNames[k].getText().toString(); }
+
+    /** Mutes prayer k's next occurrence, up to the last moment a pill can follow it (60 min after the iqamah). */
+    void toggleMute(int k) {
+        if (Q.muted(this, k)) {
+            sp(this).edit().remove("mu" + k).apply();
+            toast(rowName(k) + " unmuted");
+        } else {
+            long span = ((k == 5 ? 0 : iq(this, k)) + 61) * 60000L, at = rowAt[k];
+            if (at + span <= System.currentTimeMillis()) at += 86400000L;
+            sp(this).edit().putLong("mu" + k, at + span).apply();
+            boolean today = java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+                    .equals(java.time.LocalDate.now());
+            toast(rowName(k) + " muted for " + (today ? "today" : "tomorrow"));
+        }
+        paintRow(k);
     }
 
     /** A row of choices, one selected; sel[slot] holds the picked index. */
@@ -2328,7 +2398,7 @@ public class M extends Activity {
         List<String> l = previewLines(vi, d);
         String[] r = P.row(l, d), tom = P.row(l, d.plusDays(1)), yes = P.row(l, d.minusDays(1));
 
-        for (int k = 0; k < 6; k++) bar(k, true);   // reminders belong to the active location
+        for (int k = 0; k < 6; k++) { bar(k, true); muteBtn[k].setVisibility(View.GONE); }   // reminders belong to the active location
         hdrMode.setVisibility(getResources().getConfiguration().screenWidthDp < 360 ? View.GONE : View.VISIBLE); // narrow phones: keeps the date and time from clipping
         hdrLoc.setText(LOC_NAME[vi] + "  \u2022  " + LOC_ABBR[vi]);
         hdrDate.setText(d.format(DATE_FMT));

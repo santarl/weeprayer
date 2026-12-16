@@ -74,6 +74,6 @@ final class Q {
         M.sp(c).edit().putString("rm" + k, b.toString()).apply();
     }
 
-    /** All of a prayer's reminders switched off (the bell): they stay stored, and show dimmed. */
-    static boolean muted(Context c, int k) { return M.on(c, "rmm" + k, false); }
+    /** Muted once from Home: nothing fires until then. */
+    static boolean muted(Context c, int k) { return M.sp(c).getLong("mu" + k, 0) > System.currentTimeMillis(); }
 }
