@@ -3026,7 +3026,11 @@ public class M extends Activity {
         f.addView(U.sectionLabel(this, "Overlay"));
         LinearLayout preCard = U.card(this);
         TextView ovEdit = U.pill(this, "\u270E Edit", U.ACCENT_SOFT, 0, U.ACCENT_TXT, 12f);
-        preCard.addView(switchRow("ovc", false, "Compact overlay", "Tap to expand, hold and drag to move. It takes taps where it sits"));
+        preCard.addView(switchRow("ovc", false, "Compact overlay", "A notch at the screen edge; tap to expand. It takes taps where it sits"));
+        preCard.addView(U.divider(this));
+        preCard.addView(stepperRow("ovcn", 16, 10, 32, "Notch size", "Text size of the compact overlay"));
+        preCard.addView(U.divider(this));
+        preCard.addView(stepperRow("ovcb", 88, 40, 140, "Expanded size", "Largest timer size; it shrinks to fit the screen"));
         preCard.addView(U.divider(this));
         preCard.addView(permRow("Overlay position and size", "Drag, pinch and snap on a preview", ovEdit,
                 v -> startActivity(new Intent(this, V.class))));
