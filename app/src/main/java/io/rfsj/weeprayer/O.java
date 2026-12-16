@@ -15,12 +15,14 @@ import android.view.WindowManager;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-/** Click-through countdown drawn over other apps. Hidden only via the notification's Dismiss action (or when it reaches zero). */
+/** Countdown drawn over other apps: click-through text, or a tappable pill in the compact style. Hidden via Dismiss (or when it reaches zero). */
 final class O {
     private static LinearLayout v;
     private static WindowManager wm;
     private static long target;
     private static String label = "";
+    private static boolean compact, open;   // compact style, and whether it is expanded
+    private static int tint;
     // Count-up after the iqamah: the time since the azaan, until upEnd. upHeld = hidden while an alarm rings.
     private static boolean up, upOn, upHeld;
     private static long upEnd, upSince;
@@ -67,6 +69,37 @@ final class O {
             r.addView(x);
         }
         return r;
+    }
+
+    /** Compact style: a themed pill with the time; open adds the label and a Dismiss button (child 2). */
+    static LinearLayout pill(Context c, int color, boolean open) {
+        LinearLayout r = new LinearLayout(c);
+        r.setOrientation(LinearLayout.VERTICAL);
+        r.setGravity(Gravity.CENTER_HORIZONTAL);
+        r.setBackground(U.round(U.CARD, U.STROKE, U.dp(c, open ? 22 : 99)));
+        int x = U.dp(c, open ? 20 : 16), y = U.dp(c, open ? 14 : 8);
+        r.setPadding(x, y, x, y);
+        TextView l = U.txt(c, "", 11f, U.TXT_DIM, true), t = U.txt(c, "", open ? 32f : 16f, U.ink(color), true);
+        l.setLetterSpacing(0.08f);
+        l.setVisibility(open ? View.VISIBLE : View.GONE);
+        t.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        r.addView(l);
+        r.addView(t);
+        if (open) {
+            TextView d = U.pill(c, "Dismiss", U.ACCENT_SOFT, 0, U.ACCENT_TXT, 14f);
+            d.setPadding(U.dp(c, 20), U.dp(c, 10), U.dp(c, 20), U.dp(c, 10));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+            lp.topMargin = U.dp(c, 10);
+            r.addView(d, lp);
+        }
+        return r;
+    }
+
+    /** Puts the texts in a pill and measures it. */
+    static void fill(LinearLayout r, String lab, String time) {
+        ((TextView) r.getChildAt(0)).setText(lab);
+        ((TextView) r.getChildAt(1)).setText(time);
+        r.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
     }
 
     /** Sets the texts at timer size sp and shrinks them so the block fits w x h px. Leaves r measured; returns the shrink factor (1 = none). */
@@ -127,7 +160,11 @@ final class O {
             target = when;
             label = (cu ? "Since " + title + " azaan" : title + " in").toUpperCase();
             wm = a.getSystemService(WindowManager.class);
-            v = make(a, color);
+            compact = M.on(a, "ovc", false);
+            open = false;
+            tint = color;
+            if (compact) M.loc(a);                  // the pill follows the app theme
+            v = compact ? pill(a, color, false) : make(a, color);
             WindowManager.LayoutParams lp = new WindowManager.LayoutParams(-2, -2,
                     WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                     WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
@@ -136,9 +173,35 @@ final class O {
                     PixelFormat.TRANSLUCENT);
             lp.gravity = Gravity.TOP | Gravity.START;
             if (Build.VERSION.SDK_INT >= 28) lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+            if (compact) {                          // the pill takes taps; the classic text stays click-through
+                lp.flags &= ~(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
+                v.setOnClickListener(x -> toggle());
+            }
             try { wm.addView(v, lp); } catch (Exception e) { v = null; return; }
             update();
         });
+    }
+
+    /** Swaps between the collapsed and expanded pill in the same window. */
+    private static void toggle() {
+        if (v == null) return;
+        Context c = v.getContext();
+        WindowManager.LayoutParams lp = (WindowManager.LayoutParams) v.getLayoutParams();
+        LinearLayout old = v;
+        WindowManager.LayoutParams copy = new WindowManager.LayoutParams();
+        copy.copyFrom(lp);
+        lp = copy;
+        open = !open;
+        v = pill(c, tint, open);
+        v.setOnClickListener(x -> toggle());
+        if (open) v.getChildAt(2).setOnClickListener(x -> { end(); M.cancelNote(c); });
+        try { wm.addView(v, lp); } catch (Exception e) { v = old; open = !open; return; }
+        try { wm.removeView(old); } catch (Exception ignored) {}
+        v.setAlpha(0f);
+        v.setScaleX(0.9f);
+        v.setScaleY(0.9f);
+        v.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(160);
+        update();
     }
 
     private static void update() {
@@ -147,7 +210,9 @@ final class O {
         if (up ? now >= upEnd : left <= 0) { hideNow(); return; }
         Context c = v.getContext();
         int[] s = screen(c);
-        fit(v, label, P.leftClock(up ? left : left + 999), M.val(c, "ovs", 48, 10, 1000), s[0], s[1]);
+        String time = P.leftClock(up ? left : left + 999);
+        if (compact) fill(v, label, time);
+        else fit(v, label, time, M.val(c, "ovs", 48, 10, 1000), s[0], s[1]);
         WindowManager.LayoutParams lp = (WindowManager.LayoutParams) v.getLayoutParams();
         lp.x = Math.round((s[0] - v.getMeasuredWidth()) * M.val(c, "ovx", 500, 0, 1000) / 1000f);
         lp.y = Math.round((s[1] - v.getMeasuredHeight()) * M.val(c, "ovy", 100, 0, 1000) / 1000f);
