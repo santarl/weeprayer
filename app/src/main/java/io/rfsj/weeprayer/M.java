@@ -2019,7 +2019,7 @@ public class M extends Activity {
         b.setBackground(U.round(U.CARD, U.STROKE, U.dp(this, 24)));
         TextView ttl = U.txt(this, (old == null ? "Add reminder" : "Edit reminder") + " \u2022 " + (k == 5 ? "Last 1/3 of night" : P.N[k]), 17f, U.TXT, true);
         ttl.setGravity(Gravity.CENTER);
-        b.addView(ttl);
+        b.addView(ttl, U.rowLp(this, 8));
         final LinearLayout what = new LinearLayout(this), when = new LinearLayout(this);   // step 1: the type; step 2: the timing
         what.setOrientation(LinearLayout.VERTICAL);
         when.setOrientation(LinearLayout.VERTICAL);
@@ -2054,7 +2054,9 @@ public class M extends Activity {
         when.addView(sum);
         when.addView(perm);
         when.addView(liveRow, U.rowLp(this, 4));
-        b.addView(what, U.rowLp(this, 12));
+        LinearLayout.LayoutParams wl = U.rowLp(this, 0);
+        wl.topMargin = U.dp(this, 4);
+        b.addView(what, wl);
         b.addView(when, U.rowLp(this, 4));
         show[0].run();
         android.app.Dialog dlg = new android.app.Dialog(this);
