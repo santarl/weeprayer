@@ -25,7 +25,7 @@ public class V extends Activity {
     private int w, h;                       // screen size in px
     private float sp, rawL, rawT, left, top, lx, ly;
     private int snapX = -1, snapY = -1;
-    private boolean ready;
+    private boolean ready, compact;          // compact pill: fixed size, position only
 
     /** Faint centre cross + margin frame, and bright lines where the preview is snapped. */
     private static class Guides extends View {
@@ -63,10 +63,11 @@ public class V extends Activity {
         root.setBackgroundColor(U.BG);
         guides = new Guides(this);
         root.addView(guides, new FrameLayout.LayoutParams(-1, -1));
-        pv = O.make(this, M.col(2));
+        compact = M.on(this, "ovc", false);
+        pv = compact ? O.pill(this, M.col(2), false) : O.make(this, M.col(2));
         root.addView(pv, new FrameLayout.LayoutParams(-2, -2));
 
-        TextView hint = U.txt(this, "Drag to move  •  Pinch to resize", 13f, U.TXT_DIM, false);
+        TextView hint = U.txt(this, compact ? "Drag to move" : "Drag to move  •  Pinch to resize", 13f, U.TXT_DIM, false);
         hint.setGravity(Gravity.CENTER);
         FrameLayout.LayoutParams hl = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP);
         hl.topMargin = U.dp(this, 40);
@@ -84,7 +85,7 @@ public class V extends Activity {
 
         sd = new ScaleGestureDetector(this, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
             @Override public boolean onScale(ScaleGestureDetector d) {
-                if (!ready) return true;
+                if (!ready || compact) return true;
                 float ow = pv.getMeasuredWidth(), oh = pv.getMeasuredHeight();
                 sp = Math.max(10f, Math.min(1000f, sp * d.getScaleFactor()));
                 refit(true);
@@ -110,6 +111,7 @@ public class V extends Activity {
 
     /** Fit to the screen (cap sp so it never exceeds it) and, when pinching, snap the width to the full width or the margin frame ("justify"). */
     private void refit(boolean snapWidth) {
+        if (compact) { O.fill(pv, LAB, TIME); return; }
         float k = O.fit(pv, LAB, TIME, sp, w, h);
         if (k < 1f) sp *= k;
         if (snapWidth) {
@@ -180,8 +182,9 @@ public class V extends Activity {
 
     private void save() {
         float fw = w - pv.getMeasuredWidth(), fh = h - pv.getMeasuredHeight();
-        M.sp(this).edit()
-                .putInt("ovs", Math.round(sp))
+        android.content.SharedPreferences.Editor ed = M.sp(this).edit();
+        if (!compact) ed.putInt("ovs", Math.round(sp));     // keep the classic size
+        ed
                 .putInt("ovx", fw > 0 ? Math.round(1000f * left / fw) : 500)
                 .putInt("ovy", fh > 0 ? Math.round(1000f * top / fh) : 0)
                 .apply();
