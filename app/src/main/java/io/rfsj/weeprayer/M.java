@@ -1843,7 +1843,8 @@ public class M extends Activity {
                 TextView g = U.pill(this, n[t] > 1 ? String.valueOf(n[t]) : "", U.CARD, col(k), U.TXT, 12.5f);
                 android.graphics.drawable.Drawable d = getDrawable(GLYPH[t]).mutate();
                 d.setTint(U.TXT);
-                g.setCompoundDrawablesRelativeWithIntrinsicBounds(d, null, null, null);
+                d.setBounds(0, 0, U.dp(this, 16), U.dp(this, 16));     // ic_bell is 24dp, the others 16dp
+                g.setCompoundDrawablesRelative(d, null, null, null);
                 g.setCompoundDrawablePadding(n[t] > 1 ? U.dp(this, 4) : 0);
                 g.setContentDescription(Q.TYPE[t] + (n[t] > 1 ? " x" + n[t] : ""));
                 g.setAlpha(mute || offN[t] == n[t] ? 0.45f : 1f);
