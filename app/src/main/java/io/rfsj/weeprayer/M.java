@@ -1380,7 +1380,7 @@ public class M extends Activity {
             blk.setClipChildren(false);
             blk.addView(r);
             blk.addView(pBox[i] = pillBox(i));
-            blk.setOnClickListener(v -> { if (expP == 1f) setOpen(openK == k ? -1 : k); });   // tap the row: all its pills
+            blk.setOnClickListener(v -> tapRow(k));   // tap the row: all its pills
             blk.setOnLongClickListener(v -> holdRow(k));
             pRows[i] = blk;
             pBars[i] = bar;
@@ -1423,7 +1423,7 @@ public class M extends Activity {
         l3Row.addView(muteBtn[5] = muteButton(5));
         l3Row.addView(l3Col);
 
-        l3Row.setOnClickListener(v -> { if (expP == 1f) setOpen(openK == 5 ? -1 : 5); });
+        l3Row.setOnClickListener(v -> tapRow(5));
         l3Row.setOnLongClickListener(v -> holdRow(5));
         schedCard.addView(l3Row);
         schedCard.addView(pBox[5] = pillBox(5));
@@ -1980,6 +1980,16 @@ public class M extends Activity {
             toast((any ? "All reminders for " + rowName(k) + " are off" : "No reminders for " + rowName(k) + " yet"));
         }
         return true;
+    }
+
+    /** Tap on a row: in the table it opens or closes the prayer; on Home it expands the table with that prayer open. */
+    void tapRow(int k) {
+        if (expP == 1f) setOpen(openK == k ? -1 : k);
+        else if (expP == 0f && !swiping && viewIdx() == actIdx()) {
+            expBegin();
+            setOpen(k);
+            finishExp(0f, true);
+        }
     }
 
     String rowName(int k) { return k == 5 ? "Last third" : pNames[k].getText().toString(); }
