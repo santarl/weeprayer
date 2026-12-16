@@ -25,6 +25,7 @@ public class V extends Activity {
     private int w, h;                       // screen size in px
     private float sp, rawL, rawT, left, top, lx, ly;
     private int snapX = -1, snapY = -1;
+    private boolean docked;                 // compact pill sits in its default place around the cutout
     private boolean ready, compact;          // compact pill: fixed size, position only
 
     /** Faint centre cross + margin frame, and bright lines where the preview is snapped. */
@@ -64,6 +65,12 @@ public class V extends Activity {
         guides = new Guides(this);
         root.addView(guides, new FrameLayout.LayoutParams(-1, -1));
         compact = M.on(this, "ovc", false);
+        docked = compact && !M.sp(this).contains("ovcx");
+        if (compact && android.os.Build.VERSION.SDK_INT >= 28) {    // cover the cutout, like the overlay does
+            android.view.WindowManager.LayoutParams a = getWindow().getAttributes();
+            a.layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            getWindow().setAttributes(a);
+        }
         pv = compact ? O.pill(this, M.col(2), false) : O.make(this, M.col(2));
         root.addView(pv, new FrameLayout.LayoutParams(-2, -2));
 
@@ -101,8 +108,9 @@ public class V extends Activity {
             w = r - l;
             h = bt - t;
             refit(false);
-            rawL = (w - pv.getMeasuredWidth()) * M.val(this, "ovx", 500, 0, 1000) / 1000f;
-            rawT = (h - pv.getMeasuredHeight()) * M.val(this, "ovy", 100, 0, 1000) / 1000f;
+            rawL = (w - pv.getMeasuredWidth()) * M.val(this, compact ? "ovcx" : "ovx", 500, 0, 1000) / 1000f;
+            rawT = (h - pv.getMeasuredHeight()) * M.val(this, compact ? "ovcy" : "ovy", 100, 0, 1000) / 1000f;
+            if (docked) { rawL = homeX(); rawT = homeY(); }
             ready = true;
             place();
         });
@@ -111,7 +119,12 @@ public class V extends Activity {
 
     /** Fit to the screen (cap sp so it never exceeds it) and, when pinching, snap the width to the full width or the margin frame ("justify"). */
     private void refit(boolean snapWidth) {
-        if (compact) { O.fill(pv, LAB, TIME); return; }
+        if (compact) {
+            O.fill(pv, "ASR", TIME);
+            O.dock(pv, docked);
+            O.fill(pv, "ASR", TIME);
+            return;
+        }
         float k = O.fit(pv, LAB, TIME, sp, w, h);
         if (k < 1f) sp *= k;
         if (snapWidth) {
@@ -149,6 +162,17 @@ public class V extends Activity {
         return true;
     }
 
+    private float homeX() {
+        android.graphics.Rect n = O.notch(this);
+        return (n != null ? n.centerX() : w / 2f) - pv.getMeasuredWidth() / 2f;
+    }
+
+    private float homeY() {
+        if (O.notch(this) != null) return 0;
+        int id = getResources().getIdentifier("status_bar_height", "dimen", "android");
+        return (id > 0 ? getResources().getDimensionPixelSize(id) : 0) + U.dp(this, 4);
+    }
+
     /** Index of the nearest candidate within th, or -1. */
     private static int near(float v, float[] c, float th) {
         int best = -1;
@@ -170,6 +194,11 @@ public class V extends Activity {
         int ix = near(rawL, cx, th), iy = near(rawT, cy, th);
         left = ix >= 0 ? cx[ix] : rawL;
         top = iy >= 0 ? cy[iy] : rawT;
+        if (compact) {      // near its default place it docks again
+            docked = Math.abs(rawL + pw / 2f - (homeX() + pw / 2f)) < 3 * th && Math.abs(rawT - homeY()) < 3 * th;
+            refit(false);
+            if (docked) { left = homeX(); top = homeY(); ix = iy = -1; }
+        }
         if (U.hap && ((ix >= 0 && ix != snapX) || (iy >= 0 && iy != snapY))) pv.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
         snapX = ix;
         snapY = iy;
@@ -184,6 +213,13 @@ public class V extends Activity {
         float fw = w - pv.getMeasuredWidth(), fh = h - pv.getMeasuredHeight();
         android.content.SharedPreferences.Editor ed = M.sp(this).edit();
         if (!compact) ed.putInt("ovs", Math.round(sp));     // keep the classic size
+        if (compact) {
+            if (docked) ed.remove("ovcx").remove("ovcy");
+            else ed.putInt("ovcx", fw > 0 ? Math.round(1000f * left / fw) : 500).putInt("ovcy", fh > 0 ? Math.round(1000f * top / fh) : 0);
+            ed.apply();
+            finish();
+            return;
+        }
         ed
                 .putInt("ovx", fw > 0 ? Math.round(1000f * left / fw) : 500)
                 .putInt("ovy", fh > 0 ? Math.round(1000f * top / fh) : 0)

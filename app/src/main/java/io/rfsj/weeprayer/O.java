@@ -2,6 +2,7 @@ package io.rfsj.weeprayer;
 
 import android.content.Context;
 import android.graphics.PixelFormat;
+import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.os.Build;
 import android.os.Handler;
@@ -9,6 +10,7 @@ import android.os.Looper;
 import android.provider.Settings;
 import android.util.DisplayMetrics;
 import android.util.TypedValue;
+import android.view.DisplayCutout;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
@@ -20,7 +22,7 @@ final class O {
     private static LinearLayout v;
     private static WindowManager wm;
     private static long target;
-    private static String label = "";
+    private static String label = "", shortName = "";
     private static boolean compact, open;   // compact style, and whether it is expanded
     private static int tint;
     // Count-up after the iqamah: the time since the azaan, until upEnd. upHeld = hidden while an alarm rings.
@@ -74,14 +76,18 @@ final class O {
     /** Compact style: a themed pill with the time; open adds the label and a Dismiss button (child 2). */
     static LinearLayout pill(Context c, int color, boolean open) {
         LinearLayout r = new LinearLayout(c);
-        r.setOrientation(LinearLayout.VERTICAL);
-        r.setGravity(Gravity.CENTER_HORIZONTAL);
+        r.setOrientation(open ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);    // closed: name | time
+        r.setGravity(open ? Gravity.CENTER_HORIZONTAL : Gravity.CENTER_VERTICAL);
         r.setBackground(U.round(U.CARD, U.STROKE, U.dp(c, open ? 22 : 99)));
         int x = U.dp(c, open ? 20 : 16), y = U.dp(c, open ? 14 : 8);
         r.setPadding(x, y, x, y);
         TextView l = U.txt(c, "", 11f, U.TXT_DIM, true), t = U.txt(c, "", open ? 32f : 16f, U.ink(color), true);
         l.setLetterSpacing(0.08f);
-        l.setVisibility(open ? View.VISIBLE : View.GONE);
+        if (!open) {
+            l.setGravity(Gravity.END);
+            l.setSingleLine(true);
+            t.setSingleLine(true);
+        }
         t.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
         r.addView(l);
         r.addView(t);
@@ -93,6 +99,38 @@ final class O {
             r.addView(d, lp);
         }
         return r;
+    }
+
+    /** The top cutout if it is near the middle of the screen, else null (no cutout, a corner hole, landscape, below Android 10). */
+    static Rect notch(Context c) {
+        if (Build.VERSION.SDK_INT < 29) return null;
+        DisplayCutout d = c.getSystemService(WindowManager.class).getDefaultDisplay().getCutout();
+        if (d == null) return null;
+        Rect n = d.getBoundingRectTop();
+        int w = screen(c)[0];
+        return n.isEmpty() || Math.abs(n.centerX() - w / 2) > w / 10 ? null : n;
+    }
+
+    /** Spaces a closed pill. Docked: equal sides around the cutout, reaching a little below the status bar so it can be tapped. */
+    static void dock(LinearLayout r, boolean docked) {
+        Context c = r.getContext();
+        Rect n = docked ? notch(c) : null;
+        TextView l = (TextView) r.getChildAt(0), t = (TextView) r.getChildAt(1);
+        l.setMinWidth(0);
+        t.setMinWidth(0);
+        ((LinearLayout.LayoutParams) t.getLayoutParams()).leftMargin = n != null ? n.width() + U.dp(c, 12) : U.dp(c, 10);
+        int x = U.dp(c, 16), y = U.dp(c, 8);
+        r.setPadding(x, y, x, y);
+        r.setMinimumHeight(0);
+        if (n == null) return;
+        r.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
+        int side = Math.max(l.getMeasuredWidth(), t.getMeasuredWidth());
+        l.setMinWidth(side);
+        t.setMinWidth(side);
+        int id = c.getResources().getIdentifier("status_bar_height", "dimen", "android");
+        int bar = Math.max(n.bottom, id > 0 ? c.getResources().getDimensionPixelSize(id) : 0), chin = U.dp(c, 10);
+        r.setPadding(x, 0, x, chin);
+        r.setMinimumHeight(bar + chin);
     }
 
     /** Puts the texts in a pill and measures it. */
@@ -159,6 +197,7 @@ final class O {
             up = cu;
             target = when;
             label = (cu ? "Since " + title + " azaan" : title + " in").toUpperCase();
+            shortName = (cu ? "+ " + title : title).toUpperCase();
             wm = a.getSystemService(WindowManager.class);
             compact = M.on(a, "ovc", false);
             open = false;
@@ -174,7 +213,7 @@ final class O {
             lp.gravity = Gravity.TOP | Gravity.START;
             if (Build.VERSION.SDK_INT >= 28) lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
             if (compact) {                          // the pill takes taps; the classic text stays click-through
-                lp.flags &= ~(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
+                lp.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
                 v.setOnClickListener(x -> toggle());
             }
             try { wm.addView(v, lp); } catch (Exception e) { v = null; return; }
@@ -211,11 +250,23 @@ final class O {
         Context c = v.getContext();
         int[] s = screen(c);
         String time = P.leftClock(up ? left : left + 999);
-        if (compact) fill(v, label, time);
-        else fit(v, label, time, M.val(c, "ovs", 48, 10, 1000), s[0], s[1]);
+        if (compact) {
+            boolean docked = !M.sp(c).contains("ovcx");     // never moved in the editor
+            if (!open) { fill(v, shortName, time); dock(v, docked); }
+            Rect n = docked ? notch(c) : null;
+            if (open && n != null) v.setPadding(v.getPaddingLeft(), n.bottom + U.dp(c, 8), v.getPaddingRight(), U.dp(c, 14));
+            fill(v, open ? label : shortName, time);
+        } else fit(v, label, time, M.val(c, "ovs", 48, 10, 1000), s[0], s[1]);
         WindowManager.LayoutParams lp = (WindowManager.LayoutParams) v.getLayoutParams();
-        lp.x = Math.round((s[0] - v.getMeasuredWidth()) * M.val(c, "ovx", 500, 0, 1000) / 1000f);
-        lp.y = Math.round((s[1] - v.getMeasuredHeight()) * M.val(c, "ovy", 100, 0, 1000) / 1000f);
+        String kx = compact ? "ovcx" : "ovx", ky = compact ? "ovcy" : "ovy";
+        lp.x = Math.round((s[0] - v.getMeasuredWidth()) * M.val(c, kx, 500, 0, 1000) / 1000f);
+        lp.y = Math.round((s[1] - v.getMeasuredHeight()) * M.val(c, ky, 100, 0, 1000) / 1000f);
+        if (compact && !M.sp(c).contains("ovcx")) {       // default: around the cutout, else just under the top
+            Rect n = notch(c);
+            if (n != null) lp.x = n.centerX() - v.getMeasuredWidth() / 2;
+            int id = c.getResources().getIdentifier("status_bar_height", "dimen", "android");
+            lp.y = n != null ? 0 : (id > 0 ? c.getResources().getDimensionPixelSize(id) : 0) + U.dp(c, 4);
+        }
         try { wm.updateViewLayout(v, lp); } catch (Exception ignored) {}
         h.removeCallbacks(tick);
         h.postDelayed(tick, 1000 - (System.currentTimeMillis() % 1000) + 5);
