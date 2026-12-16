@@ -120,6 +120,8 @@ public class M extends Activity {
     boolean expDrag, upTried;               // upTried: this touch already got the friend-location toast
     ValueAnimator expAnim;
     LinearLayout schedCard;
+    int hl = -1;                            // the prayer a bell long press pointed at, highlighted until hlUntil
+    long hlUntil;
     final U.Grow[] pBox = new U.Grow[6];    // the pill area under each prayer (5: last third); exFill lets Home scroll far enough
     U.Grow exFill;
     boolean swiping;                        // a slide between locations is running
@@ -1343,10 +1345,11 @@ public class M extends Activity {
                 int m = sp(this).getInt("pm", 31) ^ (1 << k);
                 sp(this).edit().putInt("pm", m).apply();
                 if ((m >> k & 1) == 1) askNotif();
+                muteQ(k, (m >> k & 1) == 0);                  // the pills follow the bell
                 after(this);
                 draw();
             });
-            bell.setOnLongClickListener(v -> { azoDial(k); return true; });
+            bell.setOnLongClickListener(v -> { focusRow(k); return true; });
             r.addView(bell, new LinearLayout.LayoutParams(U.dp(this, 40), U.dp(this, 40)));
             pBells[i] = bell;
 
@@ -1402,8 +1405,9 @@ public class M extends Activity {
             if (next) askNotif();
             // the Settings switch writes the pref, reschedules and redraws, so the two cannot disagree
             ((Switch) ((ViewGroup) l3rRow).getChildAt(1)).setChecked(next);
+            muteQ(5, !next);                                // the pills follow the bell
         });
-        l3Bell.setOnLongClickListener(v -> { azoDial(5); return true; });
+        l3Bell.setOnLongClickListener(v -> { focusRow(5); return true; });
         l3Row.addView(l3Bell, new LinearLayout.LayoutParams(U.dp(this, 40), U.dp(this, 40)));
         schedCard.addView(l3Row);
         schedCard.addView(pBox[5] = pillBox(5));
@@ -1601,7 +1605,7 @@ public class M extends Activity {
                 boolean isNowWin = (now >= pMs && now < pMs + iq(this, i) * 60000L);
                 boolean passed = pMs <= now && !isNowWin;
 
-                boolean focus = ph.iqamah ? isNowWin : isNext;
+                boolean focus = (ph.iqamah ? isNowWin : isNext) || (hl == i && now < hlUntil);   // hl: shown by a long press on its bell
                 pRows[i].setBackground(focus ? U.round(U.CARD_HI, U.blend(U.STROKE, col(i), 0.35f), U.dp(this, 14)) : null);
                 pRows[i].setAlpha(passed ? 0.48f : 1f);
 
@@ -1725,6 +1729,35 @@ public class M extends Activity {
         g.setVisibility(View.GONE);
         g.setP(0f);
         return g;
+    }
+
+    /** The bell switched prayer k's reminders off (true) or on: remembered, and its pills dim to match. */
+    void muteQ(int k, boolean mute) {
+        sp(this).edit().putBoolean("rmm" + k, mute).apply();
+        fillPills(flowOf(k), k);
+    }
+
+    /** Long press on a bell: opens the table (if it is not), scrolls to that prayer and lights its row for a moment. */
+    void focusRow(int k) {
+        if (mainSv == null || viewIdx() != actIdx()) return;
+        if (expP == 0f) {
+            if (expDrag || swiping) return;
+            expBegin();
+            settleExp(true);
+        }
+        View row = k < 5 ? pRows[k] : l3Row;
+        mainSv.post(() -> {
+            int y = at(row, ((U.FitScroll) mainSv).fit.getChildAt(0))[1];
+            mainSv.smoothScrollTo(0, Math.max(Math.round(expPivot), y - U.dp(this, 90)));
+        });
+        if (k < 5) {
+            hl = k;
+            hlUntil = System.currentTimeMillis() + 1500;
+            draw();
+        } else {
+            l3Row.setBackground(U.round(U.CARD_HI, U.blend(U.STROKE, col(5), 0.35f), U.dp(this, 14)));
+            l3Row.postDelayed(() -> l3Row.setBackground(null), 1500);
+        }
     }
 
     U.Flow flowOf(int k) { return (U.Flow) ((U.Cap) pBox[k].getChildAt(0)).getChildAt(0); }
