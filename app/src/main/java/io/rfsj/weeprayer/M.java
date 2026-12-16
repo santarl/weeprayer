@@ -3026,6 +3026,16 @@ public class M extends Activity {
         f.addView(U.sectionLabel(this, "Overlay"));
         LinearLayout preCard = U.card(this);
         TextView ovEdit = U.pill(this, "\u270E Edit", U.ACCENT_SOFT, 0, U.ACCENT_TXT, 12f);
+        preCard.addView(switchRow("ovc", false, "Compact overlay", "A small notch or pill; tap to expand. It takes taps where it sits"));
+        preCard.addView(U.divider(this));
+        preCard.addView(switchRow("ovm", true, "Meld into the edge", "Off: a floating pill that stays where the editor puts it"));
+        preCard.addView(U.divider(this));
+        preCard.addView(stepperRow("ovg", 12, 0, 200, "Camera gap", "Space between name and timer at the top centre, added to the cutout"));
+        preCard.addView(U.divider(this));
+        preCard.addView(stepperRow("ovcn", 16, 10, 32, "Notch size", "Text size of the compact overlay"));
+        preCard.addView(U.divider(this));
+        preCard.addView(stepperRow("ovcb", 88, 40, 140, "Expanded size", "Largest timer size; it shrinks to fit the screen"));
+        preCard.addView(U.divider(this));
         preCard.addView(permRow("Overlay position and size", "Drag, pinch and snap on a preview", ovEdit,
                 v -> startActivity(new Intent(this, V.class))));
         f.addView(preCard);
@@ -3145,6 +3155,18 @@ public class M extends Activity {
             testStatus.setText("Test armed. Lock your phone or open another app; it will show & sound in 10 seconds.");
         });
         testCard.addView(btnTestCd, U.rowLp(this, 10));
+
+        TextView btnTestOv = U.actionBtn(this, "Test overlay (2 min)", false, v -> {
+            String why = paused(this) ? "Turn off Pause this app first."
+                    : !Settings.canDrawOverlays(this) ? "Allow Display over other apps first." : null;
+            testStatus.setVisibility(View.VISIBLE);
+            testStatus.setText(why != null ? why : "Overlay test running. Dismiss it from the overlay or its notification.");
+            if (why != null) return;
+            askNotif();
+            note(this, "Test", "Overlay test", System.currentTimeMillis() + 120000, 120000, col(2), false, true);    // as an Overlay pill fires
+            moveTaskToBack(true);       // the overlay stays hidden while the app is in front
+        });
+        testCard.addView(btnTestOv, U.rowLp(this, 10));
 
         TextView btnRefresh = U.actionBtn(this, "Refresh times now", false, v -> {
             testStatus.setVisibility(View.VISIBLE);
