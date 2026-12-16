@@ -437,4 +437,51 @@ final class P {
         }
         return out;
     }
+
+    /** The old reminder settings, as far as converting them needs: M's on() and val(), without a Context. */
+    interface Old {
+        boolean on(String key, boolean def);
+        int val(String key, int def, int lo, int hi);
+    }
+
+    private static void add(List<int[]> l, int type, int anchor, int dir, int min, boolean live, boolean off) {
+        l.add(new int[]{type, anchor, min == 0 ? 0 : dir, min, live ? 1 : 0, off ? 1 : 0});
+    }
+
+    /**
+     * What the old settings did, as pills: per prayer (0-4, 5 the last third) the same reminders, so nothing changes
+     * the first time the pills take over. The sound rows (azr, rir, iqar: ring or one sound) become Alarm or Notification;
+     * a prayer switched off in the old mask keeps its ringing pills, switched off. The count-up needed the overlay, so it
+     * becomes an Overlay pill after the iqamah, lasting the old count-up duration; the countdown overlay and the Clock
+     * timer are windows before the azaan of the old lead time; the iqamah countdown is a live Notification before the iqamah.
+     */
+    @SuppressWarnings("unchecked")
+    static List<int[]>[] migrate(Old o, int[] iq) {
+        List<int[]>[] out = new List[6];
+        for (int i = 0; i < 6; i++) out[i] = new ArrayList<>();
+        boolean clock = o.on("tmr", false), np = o.on("np", true), ov = o.on("ov", false), l3r = o.on("l3r", false);
+        boolean ring = o.on("ring", true);
+        int pm = o.val("pm", 31, 0, 31), lead = o.val("lead", 20, 1, 180), cum = o.val("cum", 40, 1, 180), rim = o.val("rim", 5, 1, 60);
+        int azAll = o.val("azo", 0, 0, 60);
+        int[] azType = {o.on("azr", ring) ? 1 : 0, o.on("rir", ring) ? 1 : 0, o.on("iqar", ring) ? 1 : 0};
+        for (int i = 0; i < 5; i++) {
+            List<int[]> l = out[i];
+            boolean off = (pm >> i & 1) == 0;
+            if (clock) add(l, 3, 0, 0, lead, false, false);
+            if (np) add(l, 0, 0, 0, lead, true, false);
+            if (np && ov) add(l, 2, 0, 0, lead, false, false);
+            if (!clock && o.on("az", true)) add(l, azType[0], 0, 0, azAll + o.val("azo" + i, 0, 0, 60), false, off);
+            if (o.on("ri", true)) add(l, azType[1], 1, 0, rim, false, off);
+            if (o.on("iqa", false)) add(l, azType[2], 1, 0, 0, false, off);
+            if (o.on("ti", true)) add(l, 0, 1, 0, iq[i], true, false);
+            if (clock && o.on("ip", false)) add(l, 3, 1, 0, iq[i], false, false);
+            if (ov && o.on("cu", true)) add(l, 2, 1, 1, cum, false, false);
+        }
+        if (l3r) {
+            add(out[5], 0, 0, 0, lead, true, false);
+            if (!clock) add(out[5], azType[0], 0, 0, o.val("azo5", 0, 0, 60), false, false);
+        }
+        for (int i = 0; i < 6; i++) while (out[i].size() > PILL_MAX) out[i].remove(out[i].size() - 1);
+        return out;
+    }
 }
