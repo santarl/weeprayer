@@ -1817,6 +1817,7 @@ public class M extends Activity {
                     l.set(at, l.get(at).off(!l.get(at).off));
                     Q.put(this, k, l);
                     fillPills(fl, k);
+                    after(this);
                 }
                 return true;
             });
@@ -1875,6 +1876,7 @@ public class M extends Activity {
             U.tap(v);
             Q.put(this, k, new java.util.ArrayList<>());
             fillAllPills();
+            after(this);
             dlg.dismiss();
         });
         b.addView(btns, new LinearLayout.LayoutParams(-1, -2));
@@ -1909,6 +1911,7 @@ public class M extends Activity {
                 Q.put(this, k, l);
                 copyK = -1;
                 fillAllPills();
+                after(this);
             });
             fl.addView(c);
         }
@@ -2092,6 +2095,7 @@ public class M extends Activity {
             all.remove(idx);
             Q.put(this, k, all);
             fillAllPills();
+            after(this);
             dlg.dismiss();
         });
         yes.setOnClickListener(v -> {
@@ -2111,6 +2115,7 @@ public class M extends Activity {
             else all.add(nq);
             Q.put(this, k, all);
             fillAllPills();
+            after(this);
             dlg.dismiss();
         });
         LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-1, -2);
