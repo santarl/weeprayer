@@ -1715,7 +1715,7 @@ public class M extends Activity {
         U.Grow g = new U.Grow(this);
         U.Cap cap = new U.Cap(this);
         U.Flow fl = new U.Flow(this);
-        fl.addView(U.pill(this, "+", U.CARD, col(k), U.TXT, 14f));   // no behaviour yet
+        fillPills(fl, k);
         cap.addView(fl);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, -2);
         lp.leftMargin = U.dp(this, 26);                              // under the prayer name
@@ -1725,6 +1725,18 @@ public class M extends Activity {
         g.setVisibility(View.GONE);
         g.setP(0f);
         return g;
+    }
+
+    /** (Re)draws prayer k's reminder pills, then the add button (no behaviour yet). Dimmed while the prayer is muted. */
+    void fillPills(U.Flow fl, int k) {
+        fl.removeAllViews();
+        boolean mute = Q.muted(this, k);
+        for (Q q : Q.get(this, k)) {
+            TextView t = U.pill(this, q.label(), U.CARD, col(k), U.TXT, 12.5f);
+            t.setAlpha(mute ? 0.45f : 1f);
+            fl.addView(t);
+        }
+        fl.addView(U.pill(this, "+", U.CARD, col(k), U.TXT, 14f));
     }
 
     /** Where v sits inside root, an ancestor of it (nothing scrolled). */

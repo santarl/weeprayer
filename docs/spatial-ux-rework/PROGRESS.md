@@ -11,8 +11,10 @@ Plan: section 7 of `ui_design_proposals.md`. One atomic commit per step on `ux/s
 
 - Step 4: reminder data model and storage, no scheduling: class `Q` (new file `Q.java`): `Q.get(ctx, k)`, `Q.put(ctx, k, list)`, `Q.muted(ctx, k)`; prefs `rm0`..`rm5` (one string per prayer, 5 is the last third) and `rmm0`..`rmm5` (mute flag). Backup picks them up on its own (it copies all prefs). Nothing reads them yet.
 
+- Step 5: the pills are drawn from the stored list: `fillPills(flow, k)` (just above `at`) puts one pill per `Q` (its `label()`), dimmed to 45% while `Q.muted`, then the "+" at the end. Called once when Home is built; there is no UI to add pills yet.
+
 ## Next
-- Step 5: render the stored list into `pBox[k]`'s `Flow` (see `pillBox`), with the dimmed muted style.
+- Step 6: add/edit dialog: type picker, circular picker (see `azoDial`), Live countdown toggle, delete. Tap a pill to edit, hold to toggle its mute. After a change call `Q.put` and `fillPills` on that prayer's flow (`((U.Flow) ((U.Cap) pBox[k].getChildAt(0)).getChildAt(0))`) and keep the 2-line cap in mind (`U.Cap`). Enforce no duplicate type and time per prayer, one countdown (Overlay or Clock timer) per prayer.
 
 ## Gotchas
 - Not compiled or run: the session had no JDK/Android SDK. Build and try the swipe on a device first.
@@ -33,3 +35,4 @@ Plan: section 7 of `ui_design_proposals.md`. One atomic commit per step on `ux/s
 - The footer (`footerText`) fades out as the table opens and is GONE once expanded; `expBegin` subtracts its height from the content when it sizes `exFill`, and `applyExp` brings it back on collapse.
 - `pRows[i]` is now a vertical block holding the Home row and its `pBox[i]`, so the Next highlight and the dimming of passed prayers cover the pill area too. When the expanded table is shorter than the screen, `expBegin` shares the spare height among the visible pill areas (`U.Grow.extra`), so the table fills the screen and the filler stays near zero. The last-third row (`l3Row`) is still a separate row with `pBox[5]` beside it, with no highlight.
 - `Q` is not named `R` because `R` is the resource class. A damaged `rmN` entry is skipped when read, not repaired, and the next `Q.put` drops it. There is no limit check yet (the plan: one countdown pill per prayer, no duplicates of type and time) — step 6 enforces it when adding.
+- Pills are not drawn again by `draw()`; whoever changes the list must call `fillPills`. The crossed-bell glyph and the dimming of a muted prayer's pill area as a whole are step 7; only the pills dim here.
