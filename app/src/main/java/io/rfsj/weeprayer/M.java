@@ -1819,7 +1819,7 @@ public class M extends Activity {
                 fl.addView(g);
             }
         }
-        TextView add = U.pill(this, "+", U.CARD, col(k), U.TXT, 14f);
+        TextView add = U.pill(this, "+", col(k), col(k), U.CARD, 14f);       // filled, to stand apart from the glyphs
         add.setOnClickListener(v -> { U.tap(v); remDlg(k, -1); });
         fl.addView(add);
     }
