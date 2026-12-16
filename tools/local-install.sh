@@ -34,8 +34,10 @@ if [ -z "$DEVICE" ]; then
 fi
 
 export ANDROID_SERIAL="$DEVICE"
-if ! out=$(gradle -q installDebug 2>&1); then
-  echo "$out" >&2
+# Reuse the installed versionCode so builds can go back and forth with CI staging installs (adb refuses a downgrade)
+VC=$(adb -s "$DEVICE" shell dumpsys package "$PKG" 2>/dev/null | grep -m1 -o 'versionCode=[0-9]*' | cut -d= -f2 || true)
+ARGS=(); [ -n "$VC" ] && { ARGS+=(-PlocalVersionCode="$VC"); echo "Installed versionCode: $VC" >&2; }
+if ! out=$(gradle installDebug --console=plain ${ARGS[@]+"${ARGS[@]}"} 2>&1 | tee /dev/stderr); then
   grep -q INSTALL_FAILED_UPDATE_INCOMPATIBLE <<<"$out" \
     && echo "The installed $PKG is signed with a different key. Uninstall it (loses its data): adb -s $DEVICE uninstall $PKG" >&2
   exit 1

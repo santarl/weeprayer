@@ -36,3 +36,11 @@ android {
     dependenciesInfo { includeInApk = false; includeInBundle = false }
     lint { checkReleaseBuilds = false; abortOnError = false }
 }
+
+androidComponents {
+    onVariants(selector().withBuildType('debug')) { v ->
+        // tools/local-install.sh passes the installed versionCode, so local and CI staging builds can replace each other
+        def vc = project.findProperty('localVersionCode')
+        if (vc) v.outputs.each { it.versionCode.set(vc as int) }
+    }
+}
