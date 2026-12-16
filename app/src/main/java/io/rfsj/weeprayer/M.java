@@ -1440,6 +1440,7 @@ public class M extends Activity {
 
         ScrollView sv = new U.FitScroll(this);
         sv.setFillViewport(true);
+        sv.setVerticalScrollBarEnabled(false);
         ((U.FitScroll) sv).fit.addView(content);
         mainSv = sv;
         root.addView(sv, new LinearLayout.LayoutParams(-1, -1));
