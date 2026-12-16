@@ -1350,14 +1350,17 @@ public class M extends Activity {
             r.addView(bell, new LinearLayout.LayoutParams(U.dp(this, 40), U.dp(this, 40)));
             pBells[i] = bell;
 
-            pRows[i] = r;
+            LinearLayout blk = new LinearLayout(this);     // the row and its pill area, so the Next highlight and dimming cover both
+            blk.setOrientation(LinearLayout.VERTICAL);
+            blk.addView(r);
+            blk.addView(pBox[i] = pillBox(i));
+            pRows[i] = blk;
             pBars[i] = bar;
             pNames[i] = nm;
             pTags[i] = tag;
             pAzaan[i] = az;
             pIqamah[i] = iq;
-            schedCard.addView(r);
-            schedCard.addView(pBox[i] = pillBox(i));
+            schedCard.addView(blk);
         }
 
         // Last third of the night (optional): after Isha, before tomorrow's Fajr
@@ -1768,7 +1771,15 @@ public class M extends Activity {
         for (int k = 0; k < 6; k++) {
             boolean vis = k < 5 || l3Row.getVisibility() == View.VISIBLE;
             pBox[k].setVisibility(vis ? View.VISIBLE : View.GONE);
+            pBox[k].extra = 0;
             if (vis) sum += pBox[k].full(w);
+        }
+        int vis = 0, vh0 = mainSv.getHeight() - mainSv.getPaddingTop() - mainSv.getPaddingBottom();
+        for (U.Grow g : pBox) if (g.getVisibility() == View.VISIBLE) vis++;
+        int spare = vh0 - U.dp(this, 14) - (schedCard.getHeight() + sum);   // the table fills the screen: the spare room goes to the pill areas
+        if (spare > 0) {
+            for (U.Grow g : pBox) if (g.getVisibility() == View.VISIBLE) { g.extra = spare / vis; g.full(w); }
+            sum += spare / vis * vis;
         }
         int top = at(schedCard, content)[1], vh = mainSv.getHeight() - mainSv.getPaddingTop() - mainSv.getPaddingBottom();
         expPivot = top;

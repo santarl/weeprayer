@@ -154,6 +154,7 @@ final class U {
     static class Grow extends FrameLayout {
         float p;
         int fh;                             // the full height, whatever p is
+        int extra;                          // room added below the child, so the table can fill the screen
         Grow(Context c) { super(c); }
 
         void setP(float v) {
@@ -174,7 +175,7 @@ final class U {
 
         @Override protected void onMeasure(int ws, int hs) {
             super.onMeasure(ws, MeasureSpec.UNSPECIFIED);
-            fh = getMeasuredHeight();
+            fh = getMeasuredHeight() + extra;
             setMeasuredDimension(getMeasuredWidth(), Math.round(fh * p));
         }
     }
