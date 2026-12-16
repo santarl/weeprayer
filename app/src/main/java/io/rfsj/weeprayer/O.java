@@ -176,7 +176,7 @@ final class O {
         TextView l = (TextView) r.getChildAt(0), t = (TextView) r.getChildAt(1);
         l.setMinWidth(0);
         t.setMinWidth(0);
-        ((LinearLayout.LayoutParams) t.getLayoutParams()).leftMargin = n != null ? n.width() + U.dp(c, 12) : U.dp(c, 10);
+        ((LinearLayout.LayoutParams) t.getLayoutParams()).leftMargin = docked ? (n != null ? n.width() : 0) + U.dp(c, M.val(c, "ovg", 12, 0, 200)) : U.dp(c, 10);   // ovg: room for the camera
         int x = U.dp(c, 16), y = U.dp(c, 8);
         r.setPadding(x, y, x, y);
         r.setMinimumHeight(0);
@@ -334,7 +334,9 @@ final class O {
     /** Lays the view out as a notch on that edge, clear of the system bars so it can still be touched. */
     private static void shape(LinearLayout r, int edge, boolean docked) {
         Context c = r.getContext();
-        boolean wide = r.getChildCount() > 2, side = edge == LEFT || edge == RIGHT;
+        boolean wide = r.getChildCount() > 2, meld = M.on(c, "ovm", true);
+        if (!meld) edge = TOP;                  // floating stays a horizontal pill
+        boolean side = edge == LEFT || edge == RIGHT;
         Rect n = docked ? notch(c) : null;
         if (!wide) {
             r.setOrientation(side ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
@@ -345,6 +347,10 @@ final class O {
         if (wide) {                 // expanded: a floating card, detached from the edge
             r.setBackground(U.round(U.CARD, U.STROKE, U.dp(c, 32)));
             r.setPadding(U.dp(c, 24), U.dp(c, 18), U.dp(c, 24), U.dp(c, 18));
+            return;
+        }
+        if (!meld) {
+            r.setBackground(U.round(U.CARD, U.STROKE, U.dp(c, 99)));
             return;
         }
         int f = U.dp(c, 12);
@@ -424,7 +430,12 @@ final class O {
         String kx = compact ? "ovcx" : "ovx", ky = compact ? "ovcy" : "ovy";
         lp.x = Math.round((s[0] - v.getMeasuredWidth()) * M.val(c, kx, 500, 0, 1000) / 1000f);
         lp.y = Math.round((s[1] - v.getMeasuredHeight()) * M.val(c, ky, 100, 0, 1000) / 1000f);
-        if (compact && !open) {         // flush with its edge; by default at the top, around the cutout
+        if (compact && !open && !M.on(c, "ovm", true)) {     // floating: where the editor put it, else top centre
+                if (!M.sp(c).contains("ovcx"))
+                    lp.y = notch(c) != null ? U.dp(c, 2) : bar(c, "status_bar_height") + U.dp(c, 4);
+                Rect n = notch(c);
+                if (!M.sp(c).contains("ovcx") && n != null) lp.x = n.centerX() - v.getMeasuredWidth() / 2;
+            } else if (compact && !open) {  // flush with its edge; by default at the top, around the cutout
             int e = edge(c, s);
             if (e == TOP) lp.y = 0;
             if (e == BOTTOM) lp.y = s[1] - v.getMeasuredHeight();

@@ -3026,7 +3026,11 @@ public class M extends Activity {
         f.addView(U.sectionLabel(this, "Overlay"));
         LinearLayout preCard = U.card(this);
         TextView ovEdit = U.pill(this, "\u270E Edit", U.ACCENT_SOFT, 0, U.ACCENT_TXT, 12f);
-        preCard.addView(switchRow("ovc", false, "Compact overlay", "A notch at the screen edge; tap to expand. It takes taps where it sits"));
+        preCard.addView(switchRow("ovc", false, "Compact overlay", "A small notch or pill; tap to expand. It takes taps where it sits"));
+        preCard.addView(U.divider(this));
+        preCard.addView(switchRow("ovm", true, "Meld into the edge", "Off: a floating pill that stays where the editor puts it"));
+        preCard.addView(U.divider(this));
+        preCard.addView(stepperRow("ovg", 12, 0, 200, "Camera gap", "Space between name and timer at the top centre, added to the cutout"));
         preCard.addView(U.divider(this));
         preCard.addView(stepperRow("ovcn", 16, 10, 32, "Notch size", "Text size of the compact overlay"));
         preCard.addView(U.divider(this));
