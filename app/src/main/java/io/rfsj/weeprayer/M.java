@@ -1993,6 +1993,8 @@ public class M extends Activity {
         for (int i = 0; i < t.length; i++) {
             final int n = i;
             t[i] = U.txt(this, names[i], 12.5f, U.TXT, true);
+            t[i].setGravity(Gravity.CENTER);
+            t[i].setMinWidth(U.dp(this, 76));
             t[i].setPadding(U.dp(this, 10), U.dp(this, 6), U.dp(this, 10), U.dp(this, 6));
             t[i].setOnClickListener(v -> { U.tog(v, true); sel[slot] = n; paint.run(); changed.run(); });
             row.addView(t[i]);
@@ -2048,7 +2050,9 @@ public class M extends Activity {
             perm.setVisibility(f[0] == Q.OVERLAY && !Settings.canDrawOverlays(this) ? View.VISIBLE : View.GONE);
         };
         boolean clock = clockTimer(this) || f[0] == Q.CLOCK;     // the Clock app timer is offered only when it is switched on in Settings
-        when.addView(chips(new String[]{"Before", "After"}, f, 2, show[0]), new LinearLayout.LayoutParams(-2, -2));
+        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-2, -2);
+        cl.bottomMargin = U.dp(this, 4);
+        when.addView(chips(new String[]{"Before", "After"}, f, 2, show[0]), cl);
         when.addView(chips(new String[]{"Azaan", "Iqamah"}, f, 1, show[0]), new LinearLayout.LayoutParams(-2, -2));
         when.addView(new U.Dial(this, f[3], n -> { f[3] = n; show[0].run(); }));
         when.addView(sum);
