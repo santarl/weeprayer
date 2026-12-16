@@ -1942,11 +1942,15 @@ public class M extends Activity {
             n[q.type]++;
             if (q.off) offN[q.type]++;
         }
+        int left = 0;
+        for (int t = 0; t < 4; t++) if (n[t] > 0) left++;
         for (int t = 0; t < 4; t++) {
             if (n[t] == 0) continue;
-            TextView g = glyph(k, t, n[t], offN[t] == n[t]);
+            TextView g = glyph(k, t, 1, offN[t] == n[t]);       // no count on Home; it arrives with the pill
+            g.setContentDescription(Q.TYPE[t] + (n[t] > 1 ? " x" + n[t] : ""));
+            g.getBackground().setAlpha(0);                      // a bare glyph; moveGlyphs fades the pill in as the table expands
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
-            lp.rightMargin = U.dp(this, 4);
+            lp.rightMargin = --left > 0 ? -U.dp(this, 6) : 0;   // the pill padding overlaps, so the bare glyphs sit close together
             rowGlyphs[k].addView(g, lp);
         }
     }
@@ -1973,6 +1977,7 @@ public class M extends Activity {
             }
             a.setTranslationX(dx);
             a.setTranslationY(dy);
+            if (a.getBackground() != null) a.getBackground().setAlpha(move ? Math.round(255 * p) : 0);   // the outline grows in on the way
         }
     }
 
