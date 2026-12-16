@@ -112,7 +112,6 @@ public class M extends Activity {
     VelocityTracker vt;                     // follows the finger while a sideways drag is tracked
     float dragX, dragY;                     // where the drag started
     boolean dragging;                       // the screen is following the finger
-    boolean upTried, remHome;               // upTried: this touch already got the friend-location toast; remHome: Reminders was opened from Home
     boolean swiping;                        // a slide between locations is running
     BitmapDrawable pvSnap;                  // the other location's screen, parked beside this one while dragging
     boolean pvMenu;                         // the parked screen is the Menu (left of Home) or Home (right of the Menu)
@@ -918,7 +917,6 @@ public class M extends Activity {
             dragX = ev.getX();
             dragY = ev.getY();
             dragging = false;
-            upTried = false;
             if (vt != null) vt.recycle();
             vt = VelocityTracker.obtain();
         }
@@ -939,8 +937,6 @@ public class M extends Activity {
                 if (inMenu) peekHome();                     // the Menu only goes left, back Home
                 else if (right && viewIdx() == 0) peekMenu();   // the Menu waits left of the first location
                 else peek();
-            } else if (a == MotionEvent.ACTION_MOVE && dy < -2 * slop && Math.abs(dy) > 2 * Math.abs(dx) && upToRem(ev)) {
-                return true;
             } else {
                 if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
                     vt.recycle();
@@ -981,7 +977,7 @@ public class M extends Activity {
 
     @Override public void onBackPressed() {
         if (inConf) showConfig(false);
-        else if (inRem) backRem();
+        else if (inRem) showMenu(true);
         else if (inMenu) showMenu(false);
         else super.onBackPressed();
     }
@@ -1035,7 +1031,7 @@ public class M extends Activity {
         TextView rem = U.txt(this, "Reminders", 16f, U.TXT, false);
         rem.setPadding(U.dp(this, 16), U.dp(this, 16), U.dp(this, 16), U.dp(this, 16));
         rem.setBackground(U.ripple(this, 0, 0, 12));
-        rem.setOnClickListener(v -> { U.tap(v); inMenu = false; remHome = false; showRem(true); });
+        rem.setOnClickListener(v -> { U.tap(v); inMenu = false; showRem(true); });
         card.addView(rem);
         f.addView(card);
         outer.addView(f);
@@ -1049,44 +1045,6 @@ public class M extends Activity {
         inRem = open;
         viewIdx = -1;
         if (open) setContentView(remV = buildRem());
-    }
-
-    /** Back from Reminders: Home if it was opened by swiping up from Home, else the Menu. */
-    void backRem() {
-        showMenu(!remHome);
-    }
-
-    /**
-     * Swipe up on Home opens Reminders, only when the list cannot scroll (a scrollable list keeps its own swipe) and
-     * only for your own location: a friend's location gets a toast. Home slides up and fades while Reminders fades in
-     * from below. Returns true if it took the gesture.
-     */
-    boolean upToRem(MotionEvent ev) {
-        if (inMenu || mainSv.canScrollVertically(1) || mainSv.canScrollVertically(-1)) return false;
-        if (viewIdx() != actIdx()) {
-            if (!upTried) toast("Reminders are only supported for the current location for now");
-            upTried = true;
-            return false;
-        }
-        MotionEvent c = MotionEvent.obtain(ev);
-        c.setAction(MotionEvent.ACTION_CANCEL);
-        super.dispatchTouchEvent(c);
-        c.recycle();
-        vt.recycle();
-        vt = null;
-        final float d = mainSv.getHeight() / 8f;
-        swiping = true;
-        mainSv.animate().translationY(-d).alpha(0f).setDuration(150).withEndAction(() -> {
-            mainSv.setTranslationY(0f);
-            mainSv.setAlpha(1f);
-            swiping = false;
-            remHome = true;
-            showRem(true);
-            remV.setAlpha(0f);
-            remV.setTranslationY(d);
-            remV.animate().alpha(1f).translationY(0f).setDuration(150).start();
-        }).start();
-        return true;
     }
 
     View buildRem() {
@@ -1103,7 +1061,7 @@ public class M extends Activity {
         backBtn.setPadding(U.dp(this, 10), U.dp(this, 10), U.dp(this, 10), U.dp(this, 10));
         backBtn.setBackground(U.ripple(this, 0, 0, 12));
         backBtn.setContentDescription("Back");
-        backBtn.setOnClickListener(v -> { U.tap(v); backRem(); });
+        backBtn.setOnClickListener(v -> { U.tap(v); showMenu(true); });
         topBar.addView(backBtn, new LinearLayout.LayoutParams(U.dp(this, 44), U.dp(this, 44)));
         TextView title = U.txt(this, "Reminders", 19f, U.TXT, true);
         title.setPadding(U.dp(this, 8), 0, 0, 0);
