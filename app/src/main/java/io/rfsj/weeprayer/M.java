@@ -2105,7 +2105,9 @@ public class M extends Activity {
             fillAllPills();
             dlg.dismiss();
         });
-        b.addView(btns, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-1, -2);
+        bl.leftMargin = bl.rightMargin = -U.dp(this, 8);      // the buttons own 16dp padding would otherwise push Cancel/Save well inside the content edge
+        b.addView(btns, bl);
         final java.util.function.Consumer<Boolean> step = timing -> {
             what.setVisibility(timing ? View.GONE : View.VISIBLE);
             when.setVisibility(timing ? View.VISIBLE : View.GONE);
