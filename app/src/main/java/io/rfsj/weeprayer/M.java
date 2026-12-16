@@ -2011,8 +2011,8 @@ public class M extends Activity {
     /**
      * Add (idx -1) or edit a reminder on prayer k: type, before or after, azaan or iqamah, the minutes on the round
      * dial, and for a Notification before the prayer, Live countdown. Two steps: the type, then the timing
-     * (editing opens on the timing). At most one countdown (Overlay or Clock timer)
-     * per prayer, and no two with the same type, anchor and time.
+     * (editing opens on the timing). At most one Overlay and one Clock timer
+     * before and one after per prayer, and no two with the same type, anchor and time.
      */
     void remDlg(int k, int idx) {
         final List<Q> all = Q.get(this, k);
@@ -2101,9 +2101,9 @@ public class M extends Activity {
                 if (i == idx) continue;
                 Q o = all.get(i);
                 if (o.type == nq.type && o.anchor == nq.anchor && o.min == nq.min && (o.min == 0 || o.dir == nq.dir)) { toast("Already added"); return; }
-                if (o.type == Q.OVERLAY || o.type == Q.CLOCK) timers++;
+                if (o.type == nq.type && o.dir == nq.dir && (o.type == Q.OVERLAY || o.type == Q.CLOCK)) timers++;
             }
-            if ((nq.type == Q.OVERLAY || nq.type == Q.CLOCK) && timers > 0) { toast("Only one countdown per prayer"); return; }
+            if ((nq.type == Q.OVERLAY || nq.type == Q.CLOCK) && timers > 0) { toast("Only one " + Q.TYPE[nq.type] + (nq.dir == Q.BEFORE ? " before" : " after") + " per prayer"); return; }
             if (old != null) all.set(idx, nq);
             else all.add(nq);
             Q.put(this, k, all);
