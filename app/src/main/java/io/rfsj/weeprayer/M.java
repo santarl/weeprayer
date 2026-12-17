@@ -3156,14 +3156,14 @@ public class M extends Activity {
         });
         testCard.addView(btnTestCd, U.rowLp(this, 10));
 
-        TextView btnTestOv = U.actionBtn(this, "Test overlay (2 min)", false, v -> {
+        TextView btnTestOv = U.actionBtn(this, "Test overlay (6 min)", false, v -> {
             String why = paused(this) ? "Turn off Pause this app first."
                     : !Settings.canDrawOverlays(this) ? "Allow Display over other apps first." : null;
             testStatus.setVisibility(View.VISIBLE);
             testStatus.setText(why != null ? why : "Overlay test running. Dismiss it from the overlay or its notification.");
             if (why != null) return;
             askNotif();
-            note(this, "Test", "Overlay test", System.currentTimeMillis() + 120000, 120000, col(2), false, true);    // as an Overlay pill fires
+            note(this, "Test", "Overlay test", System.currentTimeMillis() + 360000, 360000, col(2), false, true);    // as an Overlay pill fires
             moveTaskToBack(true);       // the overlay stays hidden while the app is in front
         });
         testCard.addView(btnTestOv, U.rowLp(this, 10));
