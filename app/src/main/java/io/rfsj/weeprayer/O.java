@@ -495,7 +495,11 @@ final class O {
         if (!up && !dragging && sec <= 300 && sec % 60 == 0 && sec != shook) {     // each minute of the last five shakes harder
             shook = sec;
             int n = (int) (6 - sec / 60), d = U.dp(c, 3 + 3 * n);
-            if (n > 2) v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+            long cyc = (250 + 120 * n) / (2 + n);       // soft ticks with the swings: none at 5:00, at most three, one firm pulse in the last minute
+            for (int i = 0; n > 1 && i < Math.min(n, 3); i++) {
+                final int tick = i == 0 && n == 5 ? HapticFeedbackConstants.LONG_PRESS : HapticFeedbackConstants.CLOCK_TICK;
+                h.postDelayed(() -> { if (v != null) v.performHapticFeedback(tick); }, i * cyc);
+            }
             v.animate().translationX(d).rotation(n).setDuration(250 + 120 * n)
                     .setInterpolator(new android.view.animation.CycleInterpolator(2 + n)).start();
         }
