@@ -2,3 +2,4 @@
 - Add a button that marks a time as incorrect and lets the user suggest one; offer the Khaleej Times fallback (the `kt` preference, off by default) from there.
 - TV build: D-pad focus styling, alarm screen dismiss by key, Leanback manifest entries, hide settings rows that do not exist on TV. See [docs/tv-build.md](docs/tv-build.md).
 - On very small screens or large font sizes, shrink the hero card so the home screen fits without scrolling (the home screen currently scales to at most 80% and then scrolls).
+- Concern: reminders missed while the app was killed or the phone off still fire when it next starts if less than `M.STALE` (15 minutes) late, and are skipped silently after that. Tell the user: post a silent notification when a reminder fires late and when one is skipped, and have the alarm screen show how late it is already ringing ("ringing 4 min late"). Reminders tied to the azaan (valid until the iqamah) and ones still inside their window stay as they are.
