@@ -391,7 +391,7 @@ public class M extends Activity {
         int[] iq = iqAll(c);
         List<String> l = lines(c);
         List<long[]> events = P.upcomingEvents(l, rk, pills, iq, true, 0, 0, RING_SLOTS);
-        while (!events.isEmpty() && events.get(0)[0] < now - STALE) {
+        while (!events.isEmpty() && events.get(0)[0] < now - STALE && events.get(0)[5] <= now) {     // a window still open is better late than never
             long[] skipped = events.get(0);
             rk = P.ekey(skipped[0], (int) skipped[1]);
             events = P.upcomingEvents(l, rk, pills, iq, true, 0, 0, RING_SLOTS);
