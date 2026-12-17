@@ -425,6 +425,7 @@ final class O {
         if (need > room) t.setTextSize(TypedValue.COMPLEX_UNIT_PX, (float) Math.floor(t.getTextSize() * room / need));
     }
 
+    private static long shook;            // the countdown second last shaken at
     private static boolean dragging;        // the pill is following a finger; the tick leaves it where it is
 
     /** Tap expands or collapses; hold, then drag, moves the collapsed pill. */
@@ -490,6 +491,14 @@ final class O {
         Context c = v.getContext();
         int[] s = screen(c);
         String time = P.leftClock(up ? left : left + 999);
+        long sec = (left + 999) / 1000;
+        if (!up && !dragging && sec <= 300 && sec % 60 == 0 && sec != shook) {     // each minute of the last five shakes harder
+            shook = sec;
+            int n = (int) (6 - sec / 60), d = U.dp(c, 3 + 3 * n);
+            if (n > 2) v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+            v.animate().translationX(d).rotation(n).setDuration(250 + 120 * n)
+                    .setInterpolator(new android.view.animation.CycleInterpolator(2 + n)).start();
+        }
         if (compact) {
             boolean docked = !M.sp(c).contains("ovcx");     // still in its default place
             fill(v, open ? label : shortName, time);
