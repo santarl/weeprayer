@@ -12,7 +12,10 @@ import android.util.DisplayMetrics;
 import android.util.TypedValue;
 import android.view.DisplayCutout;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.WindowManager;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -276,7 +279,7 @@ final class O {
             if (Build.VERSION.SDK_INT >= 28) lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
             if (compact) {                          // the pill takes taps; the classic text stays click-through
                 lp.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
-                v.setOnClickListener(x -> toggle());
+                movable(v);
             }
             try { wm.addView(v, lp); } catch (Exception e) { v = null; return; }
             update();
@@ -295,7 +298,7 @@ final class O {
         open = !open;
         lp.width = open ? cardWidth(c) : WindowManager.LayoutParams.WRAP_CONTENT;
         v = pill(c, tint, open);
-        v.setOnClickListener(x -> toggle());
+        movable(v);
         if (open) v.getChildAt(2).setOnClickListener(x -> { end(); M.cancelNote(c); });
         // size it before it is shown, so the window never starts narrower than the text
         fill(v, open ? label : shortName, ((TextView) old.getChildAt(1)).getText().toString());
@@ -411,6 +414,64 @@ final class O {
         if (need > room) t.setTextSize(TypedValue.COMPLEX_UNIT_PX, (float) Math.floor(t.getTextSize() * room / need));
     }
 
+    private static boolean dragging;        // the pill is following a finger; the tick leaves it where it is
+
+    /** Tap expands or collapses; hold, then drag, moves the collapsed pill. */
+    private static void movable(View pill) {
+        int slop = ViewConfiguration.get(pill.getContext()).getScaledTouchSlop();
+        float[] from = new float[4];        // finger x, y and window x, y at touch down
+        boolean[] moved = new boolean[1];
+        Runnable hold = () -> {
+            if (v != pill || open) return;
+            dragging = true;
+            pill.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+            pill.animate().scaleX(1.08f).scaleY(1.08f).setDuration(120);
+        };
+        pill.setOnTouchListener((x, e) -> {
+            if (v != pill) return false;
+            WindowManager.LayoutParams lp = (WindowManager.LayoutParams) pill.getLayoutParams();
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    from[0] = e.getRawX(); from[1] = e.getRawY(); from[2] = lp.x; from[3] = lp.y;
+                    moved[0] = dragging = false;
+                    h.postDelayed(hold, ViewConfiguration.getLongPressTimeout());
+                    break;
+                case MotionEvent.ACTION_MOVE:
+                    float dx = e.getRawX() - from[0], dy = e.getRawY() - from[1];
+                    if (dragging) {
+                        int[] s = screen(pill.getContext());
+                        lp.x = Math.max(0, Math.min(s[0] - pill.getWidth(), Math.round(from[2] + dx)));
+                        lp.y = Math.max(0, Math.min(s[1] - pill.getHeight(), Math.round(from[3] + dy)));
+                        wm.updateViewLayout(pill, lp);
+                    } else if (Math.hypot(dx, dy) > slop) {     // moved before the hold: neither tap nor drag
+                        moved[0] = true;
+                        h.removeCallbacks(hold);
+                    }
+                    break;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    h.removeCallbacks(hold);
+                    if (dragging) {
+                        dragging = false;
+                        pill.animate().scaleX(1f).scaleY(1f).setDuration(120);
+                        settle(lp);
+                    } else if (!moved[0] && e.getActionMasked() == MotionEvent.ACTION_UP) toggle();
+                    break;
+            }
+            return true;
+        });
+    }
+
+    /** Saves where the pill was let go, in the keys the position editor uses. */
+    private static void settle(WindowManager.LayoutParams lp) {
+        Context c = v.getContext();
+        int[] s = screen(c);
+        int w = s[0] - v.getWidth(), ht = s[1] - v.getHeight();
+        M.sp(c).edit().putInt("ovcx", w > 0 ? Math.round(1000f * lp.x / w) : 500)
+                .putInt("ovcy", ht > 0 ? Math.round(1000f * lp.y / ht) : 0).apply();
+        update();
+    }
+
     private static void update() {
         if (v == null) return;
         long now = System.currentTimeMillis(), left = up ? now - target : target - now;
@@ -427,35 +488,37 @@ final class O {
             if (open) v.measure(View.MeasureSpec.makeMeasureSpec(cardWidth(c), View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED);
         } else fit(v, label, time, M.val(c, "ovs", 48, 10, 1000), s[0], s[1]);
         WindowManager.LayoutParams lp = (WindowManager.LayoutParams) v.getLayoutParams();
-        String kx = compact ? "ovcx" : "ovx", ky = compact ? "ovcy" : "ovy";
-        lp.x = Math.round((s[0] - v.getMeasuredWidth()) * M.val(c, kx, 500, 0, 1000) / 1000f);
-        lp.y = Math.round((s[1] - v.getMeasuredHeight()) * M.val(c, ky, 100, 0, 1000) / 1000f);
-        if (compact && !open && !M.on(c, "ovm", true)) {     // floating: where the editor put it, else top centre
-                if (!M.sp(c).contains("ovcx"))
-                    lp.y = notch(c) != null ? U.dp(c, 2) : bar(c, "status_bar_height") + U.dp(c, 4);
+        if (!dragging) {
+            String kx = compact ? "ovcx" : "ovx", ky = compact ? "ovcy" : "ovy";
+            lp.x = Math.round((s[0] - v.getMeasuredWidth()) * M.val(c, kx, 500, 0, 1000) / 1000f);
+            lp.y = Math.round((s[1] - v.getMeasuredHeight()) * M.val(c, ky, 100, 0, 1000) / 1000f);
+            if (compact && !open && !M.on(c, "ovm", true)) {     // floating: where the editor put it, else top centre
+                    if (!M.sp(c).contains("ovcx"))
+                        lp.y = notch(c) != null ? U.dp(c, 2) : bar(c, "status_bar_height") + U.dp(c, 4);
+                    Rect n = notch(c);
+                    if (!M.sp(c).contains("ovcx") && n != null) lp.x = n.centerX() - v.getMeasuredWidth() / 2;
+                } else if (compact && !open) {  // flush with its edge; by default at the top, around the cutout
+                int e = edge(c, s);
+                if (e == TOP) lp.y = 0;
+                if (e == BOTTOM) lp.y = s[1] - v.getMeasuredHeight();
+                if (e == LEFT) lp.x = 0;
+                if (e == RIGHT) lp.x = s[0] - v.getMeasuredWidth();
                 Rect n = notch(c);
                 if (!M.sp(c).contains("ovcx") && n != null) lp.x = n.centerX() - v.getMeasuredWidth() / 2;
-            } else if (compact && !open) {  // flush with its edge; by default at the top, around the cutout
-            int e = edge(c, s);
-            if (e == TOP) lp.y = 0;
-            if (e == BOTTOM) lp.y = s[1] - v.getMeasuredHeight();
-            if (e == LEFT) lp.x = 0;
-            if (e == RIGHT) lp.x = s[0] - v.getMeasuredWidth();
-            Rect n = notch(c);
-            if (!M.sp(c).contains("ovcx") && n != null) lp.x = n.centerX() - v.getMeasuredWidth() / 2;
+            }
+            if (compact && open) {          // full width, clear of the bars and the cutout, on the notch's side
+                int e = edge(c, s), h0 = v.getMeasuredHeight(), gap = U.dp(c, 8);
+                Rect n = notch(c);
+                int low = Math.max(bar(c, "status_bar_height"), n != null ? n.bottom : 0) + gap;
+                int high = s[1] - bar(c, "navigation_bar_height") - h0 - gap;
+                if (e == TOP) lp.y = low;
+                else if (e == BOTTOM) lp.y = high;
+                else lp.y = Math.max(low, Math.min(high, lp.y));
+                lp.x = U.dp(c, 10);
+                lp.width = cardWidth(c);
+            }
+            try { wm.updateViewLayout(v, lp); } catch (Exception ignored) {}
         }
-        if (compact && open) {          // full width, clear of the bars and the cutout, on the notch's side
-            int e = edge(c, s), h0 = v.getMeasuredHeight(), gap = U.dp(c, 8);
-            Rect n = notch(c);
-            int low = Math.max(bar(c, "status_bar_height"), n != null ? n.bottom : 0) + gap;
-            int high = s[1] - bar(c, "navigation_bar_height") - h0 - gap;
-            if (e == TOP) lp.y = low;
-            else if (e == BOTTOM) lp.y = high;
-            else lp.y = Math.max(low, Math.min(high, lp.y));
-            lp.x = U.dp(c, 10);
-            lp.width = cardWidth(c);
-        }
-        try { wm.updateViewLayout(v, lp); } catch (Exception ignored) {}
         h.removeCallbacks(tick);
         h.postDelayed(tick, 1000 - (System.currentTimeMillis() % 1000) + 5);
     }
@@ -467,6 +530,7 @@ final class O {
 
     private static void hideNow() {
         h.removeCallbacks(tick);
+        dragging = false;
         if (v != null) { try { wm.removeView(v); } catch (Exception ignored) {} v = null; }
     }
 }
