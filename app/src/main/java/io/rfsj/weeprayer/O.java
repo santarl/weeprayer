@@ -312,6 +312,7 @@ final class O {
         v.setAlpha(0.3f);
         v.setScaleX(open ? 0.35f : 0.85f);
         v.setScaleY(open ? 0.25f : 0.85f);
+        if (open) v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);     // opening, by tap or by force, has its own pulse
         v.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(260)
                 .setInterpolator(new android.view.animation.DecelerateInterpolator(2f));
     }
@@ -492,6 +493,10 @@ final class O {
         int[] s = screen(c);
         String time = P.leftClock(up ? left : left + 999);
         long sec = (left + 999) / 1000;
+        if (!up && !dragging && sec <= 60 && shook != 60) {      // the last minute opens the pill, the biggest attention grab
+            shook = 60;
+            if (!open) h.post(() -> { if (!open && v != null) toggle(); });
+        }
         if (!up && !dragging && sec >= 120 && sec <= 300 && sec % 60 == 0 && sec != shook) {     // 5:00 to 2:00 shake harder each minute
             shook = sec;
             int n = (int) (7 - sec / 60), d = U.dp(c, 3 + 3 * n);       // 2..5: the swing and tilt grow, the length stays at 4 swings in 490 ms
