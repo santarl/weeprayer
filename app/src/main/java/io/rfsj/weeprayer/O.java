@@ -492,16 +492,13 @@ final class O {
         int[] s = screen(c);
         String time = P.leftClock(up ? left : left + 999);
         long sec = (left + 999) / 1000;
-        if (!up && !dragging && sec <= 300 && sec % 60 == 0 && sec != shook) {     // each minute of the last five shakes harder
+        if (!up && !dragging && sec >= 120 && sec <= 300 && sec % 60 == 0 && sec != shook) {     // 5:00 to 2:00 shake harder each minute
             shook = sec;
-            int n = (int) (6 - sec / 60), d = U.dp(c, 3 + 3 * n);
-            long cyc = (250 + 120 * n) / (2 + n);       // soft ticks with the swings: none at 5:00, at most three, one firm pulse in the last minute
-            for (int i = 0; n > 1 && i < Math.min(n, 3); i++) {
-                final int tick = i == 0 && n == 5 ? HapticFeedbackConstants.LONG_PRESS : HapticFeedbackConstants.CLOCK_TICK;
-                h.postDelayed(() -> { if (v != null) v.performHapticFeedback(tick); }, i * cyc);
-            }
-            v.animate().translationX(d).rotation(n).setDuration(250 + 120 * n)
-                    .setInterpolator(new android.view.animation.CycleInterpolator(2 + n)).start();
+            int n = (int) (7 - sec / 60), d = U.dp(c, 3 + 3 * n);       // 2..5: the swing and tilt grow, the length stays at 4 swings in 490 ms
+            for (int i = 0; i < Math.min(n, 3); i++)                    // soft ticks with the swings, at most three
+                h.postDelayed(() -> { if (v != null) v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); }, i * 122L);
+            v.animate().translationX(d).rotation(n).setDuration(490)
+                    .setInterpolator(new android.view.animation.CycleInterpolator(4)).start();
         }
         if (compact) {
             boolean docked = !M.sp(c).contains("ovcx");     // still in its default place
@@ -559,6 +556,7 @@ final class O {
     private static void hideNow() {
         h.removeCallbacks(tick);
         dragging = false;
+        shook = 0;
         if (v != null) { try { wm.removeView(v); } catch (Exception ignored) {} v = null; }
     }
 }
