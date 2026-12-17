@@ -335,7 +335,16 @@ final class O {
     }
 
     /** Lays the view out as a notch on that edge, clear of the system bars so it can still be touched. */
-    private static void shape(LinearLayout r, int edge, boolean docked) {
+    /** Whether the collapsed pill sits in a corner: 1 when it also meets the start side of its edge (left or top), 2 the end side, else 0. */
+    private static int corner(Context c, int[] s, int edge) {
+        if (!M.on(c, "ovm", true) || !M.sp(c).contains("ovcx") || v == null) return 0;
+        boolean side = edge == LEFT || edge == RIGHT;
+        float span = side ? s[1] - v.getMeasuredHeight() : s[0] - v.getMeasuredWidth();
+        float at = span * M.val(c, side ? "ovcy" : "ovcx", side ? 0 : 500, 0, 1000) / 1000f, thr = U.dp(c, 40);
+        return at < thr ? 1 : span - at < thr ? 2 : 0;
+    }
+
+    private static void shape(LinearLayout r, int edge, boolean docked, int corner) {
         Context c = r.getContext();
         boolean wide = r.getChildCount() > 2, meld = M.on(c, "ovm", true);
         if (!meld) edge = TOP;                  // floating stays a horizontal pill
@@ -357,23 +366,24 @@ final class O {
             return;
         }
         int f = U.dp(c, 12);
-        r.setBackground(new Notch(edge, U.CARD, f, U.dp(c, 20)));
+        r.setBackground(new Notch(edge, corner, U.CARD, f, U.dp(c, 20)));
         int pl = r.getPaddingLeft(), pt = r.getPaddingTop(), pr = r.getPaddingRight(), pb = r.getPaddingBottom();
         if (edge == TOP) {
             if (n == null) pt += bar(c, "status_bar_height");
             else if (wide) pt = n.bottom + U.dp(c, 8);
         }
         if (edge == BOTTOM) pb += bar(c, "navigation_bar_height");
-        if (side) { pt += f; pb += f; } else { pl += f; pr += f; }
+        int a = corner == 1 ? 0 : f, b = corner == 2 ? 0 : f;      // no flare where it meets the other edge
+        if (side) { pt += a; pb += b; } else { pl += a; pr += b; }
         r.setPadding(pl, pt, pr, pb);
     }
 
     /** A tab that grows out of a screen edge: flared shoulders where it meets the edge, round corners away from it. */
     private static final class Notch extends android.graphics.drawable.Drawable {
         private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-        private final int edge, f, r;
+        private final int edge, corner, f, r;
 
-        Notch(int edge, int color, int flare, int radius) { this.edge = edge; f = flare; r = radius; paint.setColor(color); }
+        Notch(int edge, int corner, int color, int flare, int radius) { this.edge = edge; this.corner = corner; f = flare; r = radius; paint.setColor(color); }
 
         @Override
         public void draw(android.graphics.Canvas canvas) {
@@ -382,14 +392,15 @@ final class O {
             float len = side ? h : w, deep = side ? w : h;          // along the edge, and out from it
             float k = Math.max(0, Math.min(r, Math.min(deep - f, len / 2 - f)));
             android.graphics.Path p = new android.graphics.Path();   // drawn as for the top edge, then turned
+            float a = corner == 1 ? 0 : f, b = corner == 2 ? 0 : f;  // a corner end runs straight into the other edge
             p.moveTo(0, 0);
-            p.quadTo(f, 0, f, Math.min(f, deep - k));
-            p.lineTo(f, deep - k);
-            p.quadTo(f, deep, f + k, deep);
-            p.lineTo(len - f - k, deep);
-            p.quadTo(len - f, deep, len - f, deep - k);
-            p.lineTo(len - f, Math.min(f, deep - k));
-            p.quadTo(len - f, 0, len, 0);
+            if (a > 0) { p.quadTo(a, 0, a, Math.min(a, deep - k)); p.lineTo(a, deep - k); }
+            else p.lineTo(0, deep - k);
+            p.quadTo(a, deep, a + k, deep);
+            p.lineTo(len - b - k, deep);
+            p.quadTo(len - b, deep, len - b, deep - k);
+            if (b > 0) { p.lineTo(len - b, Math.min(b, deep - k)); p.quadTo(len - b, 0, len, 0); }
+            else p.lineTo(len, 0);
             p.close();
             android.graphics.Matrix m = new android.graphics.Matrix();
             if (edge == BOTTOM) m.setValues(new float[]{1, 0, 0, 0, -1, h, 0, 0, 1});
@@ -482,7 +493,8 @@ final class O {
         if (compact) {
             boolean docked = !M.sp(c).contains("ovcx");     // still in its default place
             fill(v, open ? label : shortName, time);
-            shape(v, edge(c, s), docked);
+            int ed = edge(c, s), cn = open ? 0 : corner(c, s, ed);
+            shape(v, ed, docked, cn);
             if (open) grow(v, time, cardWidth(c));
             fill(v, open ? label : shortName, time);
             if (open) v.measure(View.MeasureSpec.makeMeasureSpec(cardWidth(c), View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED);
@@ -503,6 +515,9 @@ final class O {
                 if (e == BOTTOM) lp.y = s[1] - v.getMeasuredHeight();
                 if (e == LEFT) lp.x = 0;
                 if (e == RIGHT) lp.x = s[0] - v.getMeasuredWidth();
+                int cn = corner(c, s, e);
+                if (cn != 0 && (e == TOP || e == BOTTOM)) lp.x = cn == 1 ? 0 : s[0] - v.getMeasuredWidth();
+                if (cn != 0 && (e == LEFT || e == RIGHT)) lp.y = cn == 1 ? 0 : s[1] - v.getMeasuredHeight();
                 Rect n = notch(c);
                 if (!M.sp(c).contains("ovcx") && n != null) lp.x = n.centerX() - v.getMeasuredWidth() / 2;
             }
